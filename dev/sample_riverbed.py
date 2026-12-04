@@ -887,11 +887,13 @@ class Sample:
         rows = []
         T = self.today
 
-        def row(dev, t, name, change, version, before=None, vendor=VENDOR):
+        def row(dev, t, name, change, version, before=None, vendor=VENDOR, kind="Application"):
+            # the kind of software as the installed list has it. Made up here: whether a live change log
+            # fills it, and carries Windows updates at all, is not known (verify --updates says)
             rows.append({"INSTALLED_SW_CHANGE_TIMESTAMP": _sec(t), "DEVICE_NAME": dev, "INSTALLED_SW_NAME": name,
                          "INSTALLED_SW_CHANGE_TYPE": change, "INSTALLED_SW_VERSION": version,
                          "INSTALLED_SW_VERSION_BEFORE_CHANGE": before, "INSTALLED_SW_VENDOR": vendor,
-                         "_at": t + 10 * MIN})
+                         "INSTALLED_SW_TYPE": kind, "_at": t + 10 * MIN})
 
         for dev, pc in PCS.items():
             if dev in MAIL_NEW:  # an update: two rows at the same second
@@ -917,7 +919,7 @@ class Sample:
                 row(dev, self.driver_update(dev), "Sample Driver Pack", "Updated", "5.4", "5.3")
             if pc["os"] == "23H2" and dev not in MISSING_KB:
                 row(dev, _at(T - timedelta(days=3), 2) + pc["n"] * MIN, "KB9000105", "Installed", None,
-                    vendor="Microsoft Corporation")
+                    vendor="Microsoft Corporation", kind="OS Update")
             if dev == "PC-020":  # 6 removals in one minute, nothing put in their place
                 t = _at(T - timedelta(days=4), 15.2)
                 for k, (name, version) in enumerate(OLD_PROGRAMS):

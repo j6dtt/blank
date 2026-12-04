@@ -215,6 +215,9 @@ def test_the_tab_answers_before_its_first_read_and_from_its_read_after(monkeypat
     tab, _ = reader([pc("PC-1", AGENT_CURRENT_STATUS="Stopped"), pc("PC-2")])
     app.state.inventory.pcs, app.state.inventory.used, app.state.inventory.have = tab.pcs, tab.used, tab.have
     app.state.inventory.as_of, app.state.inventory.status = tab.as_of, "Read"
+    # the rows are dated against NOW: judged by the real day, both PCs were "not heard from" 8 days after
+    # Nov 21 (this test failed from Nov 30 2026 on)
+    app.state.inventory.clock = lambda: NOW
     app.state.software.snap = {"as_of": "2026-11-21T18:33:00+00:00", "list": {"pcs": 2, "left_out": 3}}
     app.state.software.gone = {"OLD-2", "old-1"}
     v = api.get("/api/inventory").json()
@@ -228,8 +231,8 @@ def test_the_tab_answers_before_its_first_read_and_from_its_read_after(monkeypat
 
 def test_the_page_has_the_tab_its_link_and_its_explain():
     page = (Path(__file__).parents[1] / "src" / "uxcorrelate" / "static" / "index.html").read_text()
-    assert '<button id="tabDv">Inventory</button></nav>' in page and 'dv: "inventory" }' in page
-    assert '["dvBox", "inventory"]' in page and 'dv: "dvBox" }' in page  # Explain on its panels; Ask anything reads it
+    assert '<button id="tabDv">Inventory</button>' in page and 'dv: "inventory"' in page
+    assert '["dvBox", "inventory"]' in page and 'dv: "dvBox"' in page  # Explain on its panels; Ask anything reads it
     from uxcorrelate import explain, usage
     assert explain.TABS["inventory"] == usage.TABS["inventory"] == "Inventory"
     for label in inv.LINES.values():  # every line of "Needs a look" has our written meaning

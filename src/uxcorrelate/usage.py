@@ -39,7 +39,7 @@ GIVE_UP = timedelta(hours=2)  # Aternity sends rows late: a visit not placed by 
 ONE_ADDRESS = 10  # at least this many visits, all from one address: people cannot be told apart
 SAVE_EVERY_S = 60  # the day's file is written at most this often (and after each read of Aternity)
 TABS = {"today": "Today", "care": "Care list", "investigate": "Investigate", "startups": "Start-ups",
-        "software": "Software", "inventory": "Inventory"}
+        "software": "Software", "inventory": "Inventory", "updates": "Updates"}
 # what an investigation found first (answer["found"][0]["issue"], correlate._issue), in words
 FOUND = {"disk": "a failing disk", "crash": "an app crash", "hang": "an app hang", "system": "a system event",
          "background": "a background crash", "limit": "a PC limit (CPU, memory, disk queue)",
@@ -379,7 +379,8 @@ class Usage:
                          "last": x["last"], "tabs": [TABS[k] for k, _ in x["tabs"].most_common() if k in TABS],
                          "tab_now": TABS.get(x.get("tab_now")), "investigations": x["runs"]["investigation"],
                          "questions": x["runs"]["ask"], "startups": x["runs"]["startups"],
-                         "explains": x["runs"]["explain"], "software": x["runs"]["software"]})
+                         "explains": x["runs"]["explain"], "software": x["runs"]["software"],
+                         "updates": x["runs"]["updates"], "update_calls": x["runs"]["updates-call"]})
         cut_now = _iso(now - timedelta(minutes=NOW_MIN))
         active = [r for r in rows if d == t and r["last"] >= cut_now]
         addrs = {v.get("a") for v in day["visits"] if v.get("a")}
@@ -435,6 +436,12 @@ class Usage:
                          "seconds": secs(runs("startups"))},
             "software": {"n": len(runs("software")),
                          "by": Counter(r.get("by") or "?" for r in runs("software")).most_common()},
+            # the UPDATES tab's reads of the change log, and the calls of its REST address by scripts
+            "updates": {k: {"n": len(rs), "failed": sum(1 for r in rs if not r.get("ok", True)),
+                            "pcs": sum(r.get("pcs", 0) for r in rs), "changes": sum(r.get("changes", 0) for r in rs),
+                            "seconds": secs(rs), "last_local": local(rs[-1]["t"]) if rs else None,
+                            "from": rs[-1].get("a") if rs else None}
+                        for k, rs in (("page", runs("updates")), ("call", runs("updates-call")))},
             "explain": {"n": len(runs("explain")),
                         "by": Counter(TABS.get(r.get("tab"), r.get("tab") or "?") for r in runs("explain")).most_common()},
             "ask": {"n": len(asks), "failed": sum(1 for r in asks if not r.get("ok", True)),

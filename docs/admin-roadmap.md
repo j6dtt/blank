@@ -340,6 +340,19 @@ nothing that runs), 11 in all. Then one line in `.env`
 (`SECUREVIEW_KEY=...`) and `docker compose up -d` (a restart does not
 read `.env`), and `verify --feed`.
 
+## Statistics: the UPDATES tab's reads and calls (built on dev 2026-12-02)
+
+With the UPDATES tab (docs/roadmap.md, "Updates on a group of targeted
+PCs"; the user's "build it"). Under "Use of the app": "Updates: software
+changes on a list of PCs", two lines. The tab: reads, failed ones, PCs
+asked about, changes given, typical and longest time, the last read and
+its address. Scripts (`/api/MSS/updates`): the same for calls. "Updates
+reads" is in the row of numbers at the top, and a person's row says
+"N Updates reads" (a script's address: "N Updates calls by a script").
+A search refused before Aternity is asked (no name, a wrong day) is not
+counted. The load panel names the calls "Updates tab" and "Updates call
+(REST)".
+
 ## Later (ideas)
 
 - **Data freshness**: how late Aternity sends rows, per hour

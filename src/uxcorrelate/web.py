@@ -16,7 +16,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from . import http as _http
@@ -28,7 +28,7 @@ from .config import Settings, config_notes, load_settings
 from .correlate import InvestigationRequest, investigate
 from .http import ApiError, short_error
 from .logons import logon_report
-from .models import utc
+from .models import plural, utc
 from .names import KINDS, NameList
 from .software import (Software, before_after, compare, missing_on, other_spellings, pcs_after_update, pcs_with_problem,
                        pcs_with_program, pcs_without_update, tab_versions)
@@ -60,6 +60,7 @@ FEED_LOCK_MIN = 15  # ... for this long
 PURPOSES = (("/api/software", "Software tab"), ("/api/inventory", "Inventory tab"), ("/api/explain", "Explain"),
             ("/api/care", "Care list (page)"),
             ("/api/today", "Today tab"), ("/api/investigate", "investigations"), ("/api/names", "name boxes"),
+            ("/api/updates", "Updates tab"), ("/api/MSS/updates", "Updates call (REST)"),
             ("/admin/api", "admin page"))
 log = logging.getLogger("uxcorrelate")
 
@@ -105,6 +106,14 @@ class ExplainBody(BaseModel):
     panel: str = ""
     lines: list[str] = []
     question: str = ""
+
+
+class UpdatesBody(BaseModel):
+    """A search of the UPDATES tab, or of its call for scripts: the PC names and the day to start from."""
+    pcs: list[str] | str = ""  # a list, or one text with the names (commas, new lines)
+    since: str = ""  # YYYY-MM-DD, a day in the page's time zone
+    days: int | None = None  # instead of since: this many days back
+    format: str = ""  # the call only: "csv" for a CSV file
 
 
 class CareBody(BaseModel):
@@ -558,6 +567,88 @@ def create_app(config_path: str | None = None) -> FastAPI:
         """One PC's own installed list, read from Aternity now (the card's "Its software")."""
         from .software import pc_list
         return software_read(f"{pc}'s installed software", lambda c: pc_list(c, pc, software.local))
+
+    # -- UPDATES: the software changes Aternity logged on the PCs named, since a day (updates.py) ----
+    updates_lock = threading.Lock()  # one read of the change log at a time, the tab's or the call's
+
+    def updates_read(body: UpdatesBody, addr: str | None, by: str) -> dict:
+        """One read for the tab ("page") or the call ("call"). What is wrong with the search is a
+        400 in words; Aternity not answering a 502; a read already running a 429."""
+        from . import updates
+        now = datetime.now(timezone.utc)
+        try:
+            pcs = updates.names_of(body.pcs)
+            if not pcs:
+                raise ValueError("Give at least one PC name (pcs).")
+            if len(pcs) > updates.MAX_PCS:
+                raise ValueError(f"At most {updates.MAX_PCS} PCs a read: {len(pcs):,} names were given.")
+            day = updates.since_of(body.since, body.days, inventory.zone, now)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        client = aternity_client()
+        if client is None:
+            raise HTTPException(503, "Aternity is not set (aternity.base_url in config.yaml).")
+        if not updates_lock.acquire(timeout=updates.BUSY_WAIT_S):
+            raise HTTPException(429, "Another read of the changes is running; try again in a moment.",
+                                headers={"Retry-After": "10"})
+        began, what = time.monotonic(), "updates" if by == "page" else "updates-call"  # the admin page's counts
+        try:
+            got = updates.read(client, load_settings(config_path).aternity, pcs, day, inventory.zone, now,
+                               pc_of=inventory.pc, listed=inventory.as_of is not None and not inventory.partial,
+                               schema=inventory.schema(client, now), say=lambda text: log.info("Updates: %s", text))
+        except (ValueError, ApiError) as exc:
+            usage.run(what, addr, s=round(time.monotonic() - began, 1), ok=False, pcs=len(pcs))
+            if isinstance(exc, ApiError):
+                raise HTTPException(502, f"Aternity could not be read ({exc.short()}). Try again.")
+            raise HTTPException(503, f"The changes cannot be read here: {exc}.")
+        finally:
+            updates_lock.release()
+        n = got["counts"]
+        usage.run(what, addr, s=got["took"], ok=True, pcs=len(pcs), changes=n["changes"])
+        log.info("Updates: %s on %d of %s since %s, for %s from %s (%s of Aternity, %.1f s%s)",
+                 plural(n["changes"], "change"), n["pcs"], plural(got["pcs_given"], "PC"), got["since"],
+                 "the tab" if by == "page" else "a script's call", addr or "an unknown address",
+                 plural(got["reads"], "read"), got["took"],
+                 f"; the change log of {plural(len(got['unread']), 'PC')} could not be read" if got["unread"] else "")
+        return got
+
+    @app.get("/api/updates")
+    def updates_limits():
+        """What a search may ask for at most (the page says it, and sets its day box by it)."""
+        from . import updates
+        return {"pcs": updates.MAX_PCS, "days": updates.MAX_DAYS}
+
+    @app.post("/api/updates")
+    def updates_job(body: UpdatesBody, request: Request):
+        """The tab's search, as a job (/api/jobs/{id}): the page shows the read's progress."""
+        addr = addr_of(request)
+        return start(lambda b: updates_read(b, addr, "page"), body, "A read of the software changes", "Updates tab")
+
+    def updates_reply(body: UpdatesBody, request: Request):
+        got = updates_read(body, addr_of(request), "call")
+        if body.format.strip().lower() == "csv":
+            from .updates import csv_text
+            return Response(csv_text(got["changes"]), media_type="text/csv; charset=utf-8", headers={
+                "Content-Disposition": f'attachment; filename="updates-since-{got["since"]}.csv"'})
+        if body.format.strip().lower() not in ("", "json"):
+            raise HTTPException(400, "format must be json (the default) or csv.")
+        return got
+
+    @app.get("/api/MSS/updates")
+    def updates_call(request: Request, pcs: str = "", since: str = "", days: str = "", format: str = ""):
+        """For a script: the changes on the PCs named (pcs=A,B,C) since a day (since=YYYY-MM-DD, or
+        days=7), as the tab shows them; format=csv for a CSV file. No key: it gives what the page
+        gives, and the page has no login."""
+        try:
+            n = int(days) if days.strip() else None
+        except ValueError:
+            raise HTTPException(400, f"days must be a number of days (for example 7); \"{days[:40]}\" is not one.")
+        return updates_reply(UpdatesBody(pcs=pcs, since=since, days=n, format=format), request)
+
+    @app.post("/api/MSS/updates")
+    def updates_call_long(body: UpdatesBody, request: Request):
+        """The same with the search in the body: a long list of PCs does not fit an address."""
+        return updates_reply(body, request)
 
     @app.get("/api/software/program")
     def software_program(name: str):

@@ -8,7 +8,7 @@ drawings are made again when one changes. No host, PC or user names.
     then each .drawio to .png and .pdf with the draw.io image (rlespinasse/drawio-desktop-headless -x -f png).
 
 01-today-tab-logic, 02-care-list-logic, 03-investigate-logic, 04-start-ups-logic,
-05-software-tab-logic, 06-admin-page-logic, 07-inventory-tab-logic, 08-every-tab-logic (Ask anything,
+05-software-tab-logic, 06-admin-page-logic, 07-inventory-tab-logic, 09-updates-tab-logic, 08-every-tab-logic (Ask anything,
 Explain and the top bar: what every tab shares).
 The export that works on the dev host (draw.io's Electron needs both options there):
     docker run --rm --shm-size=1g --security-opt seccomp=unconfined -u $(id -u):$(id -g) -e HOME=/tmp \
@@ -28,6 +28,7 @@ from uxcorrelate import (actions, after_start, agent, assess, care, cause, chat,
 from uxcorrelate import inventory as I  # noqa: E402, E741
 from uxcorrelate import software as S  # noqa: E402
 from uxcorrelate import today as T  # noqa: E402
+from uxcorrelate import updates as U  # noqa: E402
 from uxcorrelate.config import REFRESH_RANGE, SOFTWARE_USER_SCOPE as S_USER, TILE_SEVERITIES, TOP_STATUS  # noqa: E402
 
 # the same kind of part, the same colour in every drawing (fill, line)
@@ -759,6 +760,70 @@ def inventory():
     ], foot="No Active Directory on this tab: the main page has no login, and AD look-ups there stay with the Care list.")
 
 
+# ------------------------------------------------------------------------------------ 09 Updates
+def updates():
+    drawing("09-updates-tab-logic", "Updates tab: every rule behind it",
+            "The software changes Aternity logged on the PCs someone names, since a day they pick, as a time line. Read "
+            "top to bottom.", [
+        ("1. When", "Only at a click or a call", "when", [[
+            item("A search", "\"Show changes\" on the tab, or a script's call of /api/MSS/updates. No background "
+                 "reader: Aternity is read then, and only for the PCs named."),
+            item("Nothing is kept", "No list of PCs and no result: the names are pasted each time. On disk only the "
+                 "admin page's count of reads and calls."),
+            item("One at a time", f"A second search waits {U.BUSY_WAIT_S} seconds for the one before it, then is told "
+                 "to try again."),
+        ]]),
+        ("2. Read", "From Aternity only", "source", [[
+            item("The device list", "The one the Inventory tab holds, no extra read: Aternity's own spelling of each "
+                 "name, when it last heard from the PC, virtual desktop or not."),
+            item("The change log", f"For the PCs named, {U.BATCH} PCs a read with their names joined by \"or\", "
+                 f"from {U.BEFORE_DAYS} days before the day (only to pair rows) to now."),
+            item("The kind of software", "The change log's own column for it, asked for only when Aternity's list of "
+                 "columns has it. Without it a Windows update is not told apart from a program, and the tab says so."),
+        ]]),
+        ("3. Worked out", "The rules of an investigation's \"What changed\"", "step", [[
+            item("One update", f"A removal and an install of one program within {cause.SOFTWARE_UPDATE_GAP_MIN} minutes "
+                 "are one update, with the version before and the new one. A row Aternity writes as \"Updated\" is one "
+                 "too."),
+            item("Windows update", f"A row whose kind of software is '{U.SOFTWARE_OS_UPDATE}', as Aternity sends it."),
+            item("Left out of the counts", "A program removed and put back at the same version; one that comes and "
+                 f"goes in Aternity's log; {U.REMOVED_TOGETHER} or more removals in one minute with no install, given "
+                 "as one row. Listed apart, under \"Left out\"."),
+            item("The day and the time", "In the page's time zone (config.yaml). The call also gives the time in UTC."),
+        ]]),
+        ("Safety rules", "What is never said", "safe", [[
+            item("Never \"no change\" of a failed read", "A PC whose change log could not be read, or whose reply "
+                 "was cut short, is listed as \"could not be read\"."),
+            item("Never \"not found\" on a guess", "A name is not found only when it is in neither the device list "
+                 "nor the change log. While the device list is not read yet, the tab says it cannot tell."),
+            item("Several PCs refused", "Aternity refusing a read of several PCs: each PC alone; a second time: one "
+                 f"PC a read from there on. {U.FAILS_STOP} PCs in a row that fail end the read: the rest is not read."),
+            item("The limits", f"At most {U.MAX_PCS} PCs and {U.MAX_DAYS} days back. What is wrong with a search is "
+                 "said in words, and Aternity is not asked."),
+        ]]),
+        ("4. On the page", "Four figures, then the time line", "page", [[
+            item("The figures", "Names given (found, not found); PCs with a change (and with none); changes logged "
+                 "by kind; days with a change and the latest."),
+            item("What a time line cannot show", "The PCs with no change, with the day Aternity last heard from them "
+                 "when that was before the day asked for; the names not found; the PCs that could not be read."),
+            item("The time line", "The newest day first. A block per day, a row per change: time, PC, program with "
+                 "its version (old to new), and Updated, Installed or Removed. A day that is all virtual desktops, "
+                 "each in one minute, says \"their image\"."),
+        ]]),
+        ("5. By a click", "On the rows of the last search", "click", [[
+            item("Chips · boxes · Jump to", "All, Updates, Windows updates, Installs, Removals, Left out. \"Only this "
+                 "PC\" and \"Only this program\", also by a click on a row. A long day shows its first rows, then "
+                 "the rest when asked."),
+            item("Export CSV", "The rows shown, every row of each day, by the columns the server names. A cell a "
+                 "spreadsheet would run as a formula gets a ' before it."),
+            item("REST API", "The address a script calls for the same search: GET /api/MSS/updates with since (or "
+                 "days) and pcs; format=csv for a file; POST for a long list. No key: the page has no login."),
+            item("Explain · link", "\"Explain\" on each panel, with the tab's own meanings. #updates opens this "
+                 "tab."),
+        ]]),
+    ], foot="verify --updates says what a host's change log holds, and whether it carries Windows updates.")
+
+
 # ------------------------------------------------------------------------------------ 08 What every tab shares
 def every_tab():
     drawing("08-every-tab-logic", "Ask anything, Explain and the top bar: every rule behind them",
@@ -840,3 +905,4 @@ software()
 admin()
 inventory()
 every_tab()
+updates()

@@ -529,6 +529,108 @@ def code_tab(b: Browser, t: Tally, out: str) -> None:
     b.cmd("Emulation.clearDeviceMetricsOverride")
 
 
+# The UPDATES tab: every PC of the dev app's device list (asked of the Inventory tab's Find, a few names a
+# time) and one made-up name, since 30 days. Then every number on the tab against what is drawn under it.
+UP_FIND = ("PC-00", "PC-01", "PC-02", "PC-03", "PC-04", "VD-0", "VD-1")
+JS_UP_NAMES = """(async () => { const out = new Set();
+  for (const q of %s) { const j = await (await fetch("api/inventory/find?q=" + q)).json(); j.rows.forEach((r) => out.add(r.name)); }
+  return [...out]; })()""" % json.dumps(UP_FIND)
+JS_UP = r"""
+(() => {
+  const j = UP.j, num = (s) => Number(String(s).replace(/,/g, "")), $ = (id) => document.getElementById(id);
+  const figs = [...document.querySelectorAll("#upFigs .tile")].map((x) => ({ big: num(x.querySelector("b").innerText), sub: x.querySelector(".u").innerText }));
+  const chips = {};
+  document.querySelectorAll("#upChips button").forEach((x) => { chips[x.dataset.upg] = num(/([\d,]+)$/.exec(x.innerText.trim())[1]); });
+  const open = () => { for (;;) { const m = document.querySelector("[data-upmore]"); if (!m) break; m.click(); } };
+  const drawn = () => document.querySelectorAll("[data-uprow]").length;
+  // a long day holds rows back until asked: what it says it holds back, before any is opened
+  document.querySelector('[data-upg="all"]').click();
+  const held = [...document.querySelectorAll("[data-upmore]")].map((x) => { const d = x.closest(".upDay");
+    return [num(d.dataset.n), d.querySelectorAll("[data-uprow]").length, num(/other ([\d,]+)/.exec(x.innerText)[1])]; });
+  const per = {};
+  for (const g of Object.keys(chips)) {
+    document.querySelector(`[data-upg="${g}"]`).click(); open();
+    per[g] = { shown: num($("upShown").dataset.n), said: num(/([\d,]+) rows?/.exec($("upShown").innerText)[1]), rows: drawn(),
+      on: document.querySelectorAll("#upChips button.on").length,
+      days: [...document.querySelectorAll(".upDay")].map((d) => [num(/([\d,]+) (?:changes?|rows?)/.exec(d.querySelector(".upDayHead span").innerText)[1]),
+        d.querySelectorAll("[data-uprow]").length, num(/· ([\d,]+) PCs?/.exec(d.querySelector(".upDayHead span").innerText)[1]),
+        new Set([...d.querySelectorAll("[data-uppc]")].map((x) => x.dataset.uppc)).size]),
+      jump: [...document.querySelectorAll("#upJump [data-upday]")].map((x) => num(/· ([\d,]+)$/.exec(x.innerText.trim())[1])) };
+  }
+  document.querySelector('[data-upg="all"]').click(); open();
+  const pc = document.querySelector("[data-uppc]"), name = pc.dataset.uppc;
+  pc.click(); open();
+  const one = { said: num($("upShown").dataset.n), rows: drawn(), own: j.changes.filter((r) => r.pc === name).length, box: $("upPc").value === name };
+  document.querySelector("[data-uppc]").click();  // the same PC again: the box is emptied
+  const back = { box: $("upPc").value, shown: num($("upShown").dataset.n) };
+  const csv = upCsvText(upRows()).split("\r\n");
+  const apart = {};
+  document.querySelectorAll("#upApart [data-upline]").forEach((x) => { apart[x.dataset.upline] = num(/\(([\d,]+)\):/.exec(x.innerText)[1]); });
+  $("upApi").click();
+  const dlg = { open: !$("dlg").hidden, text: $("dlgBody").innerText, copy: $("dlgCopy").dataset.text };
+  $("dlgClose").click();
+  return { figs, chips, held, per, one, back, apart, dlg, csv: { head: csv[0], lines: csv.filter(Boolean).length - 1, cols: j.csv.join(",") },
+    j: { given: j.pcs_given, found: j.pcs_found, missing: j.not_found.length, quiet: j.no_change.length, unread: j.unread.length,
+         unknown: j.unknown.length, changes: j.changes.length, left: j.left_out.length, counts: j.counts, groups: Object.keys(j.groups),
+         since: j.since, day_rows: UP_DAY_ROWS } };
+})()
+"""
+
+
+def updates_tab(b: Browser, t: Tally, where: str) -> None:
+    names = b.ev(JS_UP_NAMES) or []
+    if len(names) < 10:
+        t.bad.append(f"{where}: the Inventory tab's Find gave {len(names)} PC names to search with")
+        return
+    b.ev(f"""(() => {{ document.getElementById("upNames").value = {json.dumps(", ".join(names + ["NOPE-9"]))};
+        document.getElementById("upDays").querySelector('[data-days="30"]').click(); document.getElementById("upGo").click(); }})()""")
+    if not b.wait("!document.getElementById('upLine').hidden && !document.getElementById('upGo').disabled", 120):
+        said = b.ev("document.getElementById('upStatus').innerText")
+        t.bad.append(f"{where}: the search did not end in 120 seconds: {said}")
+        return
+    v = b.ev(JS_UP)
+    j, c, figs = v["j"], v["j"]["counts"], v["figs"]
+    nums = lambda text: [int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*", text)]  # noqa: E731
+    t.same(f"{where}: names given: the figure, the search and what the reply holds", figs[0]["big"], len(names) + 1, j["given"],
+           j["found"] + j["missing"] + j["unknown"] + j["unread"])
+    t.same(f"{where}: found and not found, as the figure says them", nums(figs[0]["sub"])[:2], [j["found"], j["missing"]])
+    t.same(f"{where}: PCs with a change: the figure and the PCs in the rows", figs[1]["big"], c["pcs"])
+    t.same(f"{where}: PCs with none: the figure, the line under it and found less those with a change", nums(figs[1]["sub"])[0],
+           j["quiet"], v["apart"].get("quiet", 0), j["found"] - c["pcs"])
+    t.same(f"{where}: names not found: the figure and the line under it", j["missing"], v["apart"].get("missing", 0))
+    t.same(f"{where}: changes logged: the figure, the All chip, \"rows shown\", the rows drawn and the reply", figs[2]["big"],
+           v["chips"]["all"], v["per"]["all"]["shown"], v["per"]["all"]["said"], v["per"]["all"]["rows"], j["changes"], c["changes"])
+    t.same(f"{where}: the chips by kind add up to All", sum(v["chips"][g] for g in j["groups"] if g in v["chips"]), v["chips"]["all"])
+    t.same(f"{where}: the kinds in the figure's words and the chips that are not 0", nums(figs[2]["sub"]),
+           [v["chips"][g] for g in j["groups"] if v["chips"].get(g)])
+    t.same(f"{where}: days with a change: the figure and the day blocks drawn", figs[3]["big"], len(v["per"]["all"]["days"]), c["days"])
+    if "left" in v["chips"] or j["left"]:
+        t.same(f"{where}: Left out: the chip, the rows drawn under it and the reply", v["chips"].get("left"), v["per"]["left"]["rows"], j["left"])
+    for g, p in v["per"].items():
+        t.same(f"{where}, chip {g}: its number, \"rows shown\" and the rows drawn", v["chips"][g], p["shown"], p["said"], p["rows"])
+        t.same(f"{where}, chip {g}: one chip is lit", p["on"], 1)
+        t.none(f"{where}, chip {g}: a day whose heading is not its rows or its PCs", [d for d in p["days"] if d[0] != d[1] or d[2] != d[3]])
+        t.same(f"{where}, chip {g}: the days' headings add up to the rows shown", sum(d[0] for d in p["days"]), p["shown"])
+        if len(p["days"]) > 1:
+            t.same(f"{where}, chip {g}: \"Jump to\" and the days' own counts", p["jump"], [d[0] for d in p["days"]][:31])
+    t.none(f"{where}: a long day that does not hold back what it says", [h for h in v["held"] if h[0] != h[1] + h[2] or h[1] != j["day_rows"]])
+    t.same(f"{where}: Only this PC: the rows shown, drawn and that PC's own in the reply", v["one"]["said"], v["one"]["rows"], v["one"]["own"])
+    t.same(f"{where}: a click on a PC fills the box, a second empties it and every row is back", [v["one"]["box"], v["back"]["box"], v["back"]["shown"]],
+           [True, "", j["changes"]])
+    t.same(f"{where}: Export CSV: its heading is the server's columns", v["csv"]["head"], v["csv"]["cols"])
+    t.same(f"{where}: Export CSV: a line for each row shown", v["csv"]["lines"], j["changes"])
+    t.same(f"{where}: REST API opens the dialog with the call for this search", v["dlg"]["open"]
+           and f"api/MSS/updates?since={j['since']}&pcs=" in v["dlg"]["text"] and v["dlg"]["copy"].endswith("NOPE-9"), True)
+    grammar(b, t, where, "#upBox")
+    # what a script gets for the copied address is what the page holds (asked a moment later: the same rows on dev)
+    got = b.ev("(async () => { const r = await fetch(" + json.dumps(v["dlg"]["copy"]) + "); const j = await r.json(); "
+               "const c = await (await fetch(" + json.dumps(v["dlg"]["copy"] + "&format=csv") + ")).text(); "
+               "return [r.status, j.counts.changes, j.changes.length, j.left_out.length, c.split('\\r\\n').filter(Boolean).length - 1, c.split('\\r\\n')[0]]; })()")
+    t.same(f"{where}: the copied address gives the page's changes, as JSON and as CSV lines", got[1], got[2], got[4], j["changes"])
+    t.same(f"{where}: the copied address: answered 200, the same rows left out, the same CSV heading", [got[0], got[3], got[5]],
+           [200, j["left"], v["csv"]["cols"]])
+
+
 def look(out: str) -> int:
     b, t = Browser(), Tally()
     # 1. the made-up Software tab
@@ -581,7 +683,8 @@ def look(out: str) -> int:
             ("Care list", "tabCare", "careBox", "document.querySelectorAll('#cTiles .tile').length > 0"),
             ("Investigate", "tabInv", None, "true"), ("Start-ups", "tabLog", None, "true"),
             ("Software", "tabSoft", "softBox", "typeof softData === 'object' && softData && softData.ready && document.querySelectorAll('#sFlags .flag, #sFlags p').length > 0"),
-            ("Inventory", "tabDv", "dvBox", "document.querySelectorAll('#dvTiles .tile').length > 0"))
+            ("Inventory", "tabDv", "dvBox", "document.querySelectorAll('#dvTiles .tile').length > 0"),
+            ("Updates", "tabUp", "upBox", "!document.getElementById('upBox').hidden && document.getElementById('upSince').value !== ''"))
     for name, tab, box, ready in tabs:
         b.where = f"dev app, {name}"
         b.ev(f"document.getElementById({json.dumps(tab)}).click()")
@@ -597,6 +700,8 @@ def look(out: str) -> int:
                 const calm = (x) => [...x.querySelectorAll(".sev")].some((s) => /^(✓ OK|not found)$/.test(s.innerText.trim()));
                 return { badge: Number(document.getElementById("careCount").textContent || 0), alert: tiles.filter((x) => !calm(x)).length, tiles: tiles.length }; })()""")
             t.same(f"{b.where}: the tab's number and the tiles drawn in alert", c["badge"], c["alert"])
+        if name == "Updates":
+            updates_tab(b, t, b.where)
         if name == "Inventory":
             v = b.ev("""(() => { const tile = [...document.querySelectorAll("#dvTiles .tile")].find((x) => /to look at/.test(x.innerText));
                 const off = [...document.querySelectorAll("#dvLines .dvLine .num")].filter((x) => { const m = /^([\\d,]+) PCs? · (\\S+) of ([\\d,]+)/.exec(x.innerText.replace(/\\s+/g, " "));

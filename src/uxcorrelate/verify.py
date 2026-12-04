@@ -3020,6 +3020,162 @@ def _right(call, want) -> bool:
 
 
 # ---------------------------------------------------------------- Active Directory
+UPDATES = "UPDATES tab"
+UPD_HOURS = 24  # verify --updates: the change log read whole for this long, to see what it holds
+UPD_ROWS = 20_000  # ... rows asked for at most
+UPD_WIN_DAYS = 30  # Windows updates are looked for this far back (they come about once a month)
+UPD_WIN_ROWS = 2_000
+UPD_PCS = 5  # PCs the running app is asked about: those with the most rows in that read
+UPD_DAYS = 7  # ... since this many days
+UPD_NO_PC = "NO-SUCH-PC-UXC"  # a made-up name sent with them: the app has to say it does not know it
+UPD_ITEMS = ("1. Aternity's change log", "2. what it held in the last day", "3. Windows updates in it",
+             "4. the running app's answer", "5. the same as a CSV file", "6. a day that is no day")
+
+
+def verify_updates(settings: Settings, client: AternityClient, get=None, now: datetime | None = None) -> list[Check]:
+    """`verify --updates` (the user's "build it" of the UPDATES tab, Dec 2 2026; a check for stage and
+    prod, where nothing can be pasted). 1. is Aternity's change log published, with the columns the
+    tab reads and the kind of software; 2. what it held in the last UPD_HOURS hours: rows, PCs, each
+    word for a change and each kind of software as Aternity writes them; 3. does it carry Windows
+    updates (not known before this check: the tab's "Windows updates" rests on it); 4. the running
+    app asked as a script would, GET /api/MSS/updates, about the UPD_PCS PCs with the most rows and
+    one made-up name; 5. the same as CSV; 6. a wrong day is refused in words. Counts only: no PC
+    name is printed (the names go to the app inside its own container)."""
+    try:
+        schema = parse_odata_metadata(client.http.request("GET", "/$metadata", headers={"Accept": "application/xml"}).text)
+    except (ApiError, ET.ParseError) as exc:
+        return [Check("Aternity", "connection", False, f"Could not read $metadata: {exc.short() if isinstance(exc, ApiError) else exc}",
+                      "Check aternity.base_url, aternity.username and ATERNITY_PASSWORD.")]
+    return part(UPDATES, _updates_check, settings, client, schema, get, now or datetime.now(timezone.utc),
+                client=client, system=UPDATES)
+
+
+def _updates_check(settings: Settings, client: AternityClient, schema: dict[str, set[str]], get, now: datetime) -> list[Check]:
+    from urllib.parse import quote
+
+    import httpx
+
+    from . import updates
+    from .config import SOFTWARE_CHANGE_TYPE
+    one, two, three, four, five, six = UPD_ITEMS
+    E, f = settings.aternity.entities.get("software_changes"), settings.aternity.fields.get("software_changes", {})
+    ts, dev, name, chg = f.get("timestamp"), f.get("device"), f.get("name"), f.get("change")
+    if not E or E not in schema:
+        return [Check(UPDATES, one, False, f"This Aternity does not publish its change log ({E or 'no source is set'}): "
+                      "the UPDATES tab has nothing to read.", "Tell Claude this line.")]
+    lacks = [c for c in (ts, dev, name, chg, f.get("version"), f.get("version_before")) if not c or c not in schema[E]]
+    if not ts or not dev or ts not in schema[E] or dev not in schema[E]:
+        return [Check(UPDATES, one, False, f"The change log ({E}) has no time or no PC column as config.yaml names them "
+                      f"({ts}, {dev}): the tab cannot read it.", "Tell Claude this line.")]
+    typed = SOFTWARE_CHANGE_TYPE in schema[E]
+    out = [Check(UPDATES, one, not lacks,
+                 (f"Published ({E}), but without {', '.join(str(c) for c in lacks)}: the tab asks for it and is refused."
+                  if lacks else f"Published ({E}) with every column the tab reads")
+                 + ("" if lacks else ", and the kind of software." if typed else
+                    f". It has no {SOFTWARE_CHANGE_TYPE} column: a Windows update cannot be told apart from a program here."),
+                 "Tell Claude this line." if lacks else "")]
+    if lacks:
+        return out
+    # 2. one day, whole
+    span = lambda since: f"{ts} ge {odata_time(since)} and {ts} le {odata_time(now)}"  # noqa: E731
+    mark, t0 = len(client.warnings), time.monotonic()
+    rows = client.query(E, filter=span(now - timedelta(hours=UPD_HOURS)), raw=True, top=UPD_ROWS,
+                        select=[c for c in (ts, dev, chg) if c] + ([SOFTWARE_CHANGE_TYPE] if typed else []))
+    took, cut = time.monotonic() - t0, len(client.warnings) > mark or len(rows) >= UPD_ROWS
+    per_pc = Counter(str(r.get(dev) or "") for r in rows if r.get(dev))
+    said = lambda col: " · ".join(f"'{v}' {k:,}" for v, k in Counter(str(r.get(col)) for r in rows).most_common(8))  # noqa: E731
+    lines = [f"By what happened, as Aternity writes it: {said(chg)}"] if rows and chg else []
+    if rows and typed:
+        lines.append(f"By kind of software, as Aternity writes it: {said(SOFTWARE_CHANGE_TYPE)}")
+    if per_pc:
+        lines.append(f"Rows a PC: the most {max(per_pc.values()):,}, the middle PC {median_high(per_pc.values()):,}.")
+    out.append(Check(UPDATES, two, None,
+                     f"{'At least ' if cut else ''}{len(rows):,} row{'' if len(rows) == 1 else 's'} on {len(per_pc):,} PC"
+                     f"{'' if len(per_pc) == 1 else 's'} in the last {UPD_HOURS} hours, read in {took:.1f} s"
+                     + (f" (cut short at {UPD_ROWS:,} rows)." if cut else "."), rows=lines))
+    # 3. Windows updates: the one thing not known of the live change log
+    if typed:
+        mark = len(client.warnings)
+        win = client.query(E, top=UPD_WIN_ROWS, select=[c for c in (ts, dev, name) if c],
+                           filter=f"{span(now - timedelta(days=UPD_WIN_DAYS))} and {SOFTWARE_CHANGE_TYPE} eq {odata_quote(SOFTWARE_OS_UPDATE)}")
+        more = len(client.warnings) > mark or len(win) >= UPD_WIN_ROWS
+        times = [t for t in (parse_time(r.get(ts)) for r in win) if t]
+        if win:
+            out.append(Check(UPDATES, three, True,
+                             f"Yes: {'at least ' if more else ''}{len(win):,} row{'' if len(win) == 1 else 's'} of kind "
+                             f"'{SOFTWARE_OS_UPDATE}' in the last {UPD_WIN_DAYS} days, on {len({r.get(dev) for r in win}):,} PCs, "
+                             f"{len({r.get(name) for r in win}):,} different update{'' if len({r.get(name) for r in win}) == 1 else 's'}"
+                             + (f"; the latest on {day(max(times))}." if times else ".")
+                             + " The tab's \"Windows updates\" counts them."))
+        else:
+            out.append(Check(UPDATES, three, None,
+                             f"No: no row of kind '{SOFTWARE_OS_UPDATE}' in the last {UPD_WIN_DAYS} days. The tab will show "
+                             "programs only; a PC's Windows updates are in its installed list (Inventory, the PC's card, "
+                             "\"Its software\").", "Tell Claude this line: Windows updates would have to be read from the "
+                             "installed list."))
+    else:
+        out.append(Check(UPDATES, three, None, "Not asked: the change log has no kind of software here."))
+    # 4. the running app, as a script would ask it
+    pcs = [pc for pc, _ in per_pc.most_common(UPD_PCS)]
+    if not pcs:
+        return out + [Check(UPDATES, four, None, f"Not asked: the change log has no row in the last {UPD_HOURS} hours to "
+                            "take PCs from. Run this again on a working day.")]
+    get = get or (lambda url: httpx.get(url, timeout=180))
+    base = f"http://127.0.0.1:{FEED_HTTP_PORT}/api/MSS/updates"
+    ask = f"{base}?days={UPD_DAYS}&pcs={quote(','.join(pcs + [UPD_NO_PC]))}"
+    try:
+        r = get(ask)
+    except Exception as exc:
+        return out + [Check(UPDATES, four, False, f"The running app did not answer on port {FEED_HTTP_PORT} inside its "
+                            f"container ({short_error(exc)}).", "Is the app running? Start it, then run this again.")]
+    if r.status_code != 200:
+        why = ""
+        try:
+            why = str(r.json().get("detail") or "")
+        except Exception:
+            pass
+        return out + [Check(UPDATES, four, False, f"Answered {r.status_code}: {why or 'no reason given'}",
+                            "A 404 or 405: web.py and updates.py of this change are not both copied, or the app was not "
+                            "restarted after the copy. A 429: another read was running, run this again.")]
+    j = r.json()
+    c = j.get("counts") or {}
+    kinds = " · ".join(f"{c.get(g, 0):,} {label.lower() if g != 'windows' else label}" for g, label in updates.GROUPS.items()
+                       if c.get(g))
+    known = j.get("pcs_found") == len(pcs) and not j.get("unread")
+    told = (UPD_NO_PC in (j.get("not_found") or [])) if j.get("listed") else (UPD_NO_PC in (j.get("unknown") or []))
+    out.append(Check(UPDATES, four, bool(known and told and j.get("pcs_given") == len(pcs) + 1),
+                     f"Asked about the {len(pcs)} PC{'' if len(pcs) == 1 else 's'} with the most rows and one made-up name, "
+                     f"since {UPD_DAYS} days: {c.get('changes', 0):,} change{'' if c.get('changes') == 1 else 's'}"
+                     + (f" ({kinds})" if kinds else "") + f" on {c.get('pcs', 0)} PCs over {c.get('days', 0)} days, "
+                     f"{c.get('left_out', 0):,} row{'' if c.get('left_out') == 1 else 's'} left out. "
+                     f"{j.get('pcs_found')} of {len(pcs)} PCs found"
+                     + (f", {len(j.get('unread') or [])} could not be read" if j.get("unread") else "")
+                     + (", the made-up name said not found" if told and j.get("listed") else
+                        ", the made-up name said not known (the device list is not read yet)" if told else
+                        ", the made-up name NOT said")
+                     + f". {j.get('reads')} read{'' if j.get('reads') == 1 else 's'} of Aternity, {j.get('took')} s.",
+                     "" if known and told else "Tell Claude this line.",
+                     rows=[str(t) for t in j.get("notes") or [] if "left out" in str(t) or "could not" in str(t)
+                           or "not read yet" in str(t) or "not told apart" in str(t)]))
+    try:
+        text = get(ask + "&format=csv").text
+        got = text.split("\r\n")
+        head, n = got[0] == ",".join(updates.CSV_COLUMNS), max(len([x for x in got if x]) - 1, 0)
+        out.append(Check(UPDATES, five, bool(head and n >= c.get("changes", 0)),
+                         f"{'Its heading line is right' if head else 'Its heading line is NOT the columns'}; {n:,} line"
+                         f"{'' if n == 1 else 's'} for the {c.get('changes', 0):,} change{'' if c.get('changes') == 1 else 's'} above"
+                         + (" (a change logged between the two calls adds one)." if n > c.get("changes", 0) else "."),
+                         "" if head and n >= c.get("changes", 0) else "Tell Claude this line."))
+        bad = get(f"{base}?pcs={quote(pcs[0])}&since=tomorrow")
+        out.append(Check(UPDATES, six, bad.status_code == 400,
+                         "Refused (400) with the reason in words, as it should be." if bad.status_code == 400
+                         else f"Answered {bad.status_code}, not 400.", "" if bad.status_code == 400 else "Tell Claude this line."))
+    except Exception as exc:
+        out.append(Check(UPDATES, five, False, f"The running app stopped answering ({short_error(exc)}).",
+                         "Tell Claude this line."))
+    return out
+
+
 FEED = "SecureView feed"
 FEED_HTTPS_PORTS = (8443, 8444)  # the app's HTTPS port inside its container: compose.yaml's, then Kubernetes'
 FEED_HTTP_PORT = 8080

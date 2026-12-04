@@ -582,6 +582,8 @@ function did(p) {
   if (p.questions) parts.push(plural(p.questions, "question"));
   if (p.startups) parts.push(plural(p.startups, "start-ups report"));
   if (p.software) parts.push(plural(p.software, "Software click"));
+  if (p.updates) parts.push(plural(p.updates, "Updates read"));
+  if (p.update_calls) parts.push(`${plural(p.update_calls, "Updates call")} by a script`);
   if (p.explains) parts.push(plural(p.explains, "Explain"));
   return parts.length ? esc(parts.join(", ")) : `<span class="muted">looked only</span>`;
 }
@@ -620,7 +622,7 @@ function usePanel(j) {
   const inv = j.investigations, sec = inv.seconds;
   let s = `<section class="panel"><h2>Use of the app</h2>`;
   s += nums([[fmt(j.pages.total), "tabs opened"], [fmt(inv.n), "investigations"], [fmt(j.startups.n), "start-ups reports"],
-    [fmt(j.software.n), "Software clicks"], [fmt(j.explain.n), "Explain uses"]]);
+    [fmt(j.software.n), "Software clicks"], [fmt(j.updates.page.n + j.updates.call.n), "Updates reads"], [fmt(j.explain.n), "Explain uses"]]);
   s += `<h3>Tabs opened by hour</h3>` + hourBars(j.pages.by_hour, "tab opened", "Tabs opened by hour");
   s += `<h3>By tab</h3>` + hlist(j.pages.by_tab.map(t => [t.tab, t.n]));
   s += `<h3>Investigations</h3>`;
@@ -633,6 +635,13 @@ function usePanel(j) {
   const su = j.startups;
   s += `<h3>Start-ups reports</h3><p class="small">${su.n ? plural(su.n, "report") + (su.failed ? `, <span class="bad">${fmt(su.failed)} failed</span>` : "")
     + (su.seconds ? `; typical ${dur(su.seconds.typical)}, longest ${dur(su.seconds.most)}` : "") + "." : `<span class="muted">None.</span>`}</p>`;
+  // the UPDATES tab: its own reads of Aternity's change log, and the calls of its REST address by scripts
+  const upd = (u, one) => u.n ? `${plural(u.n, one)}${u.failed ? `, <span class="bad">${fmt(u.failed)} failed</span>` : ""}: `
+    + `${plural(u.pcs, "PC")} asked about, ${plural(u.changes, "change")} given`
+    + (u.seconds ? `; typical ${dur(u.seconds.typical)}, longest ${dur(u.seconds.most)}` : "")
+    + `; the last at ${esc(u.last_local)}${u.from ? ` from ${esc(u.from)}` : ""}.` : `<span class="muted">None.</span>`;
+  s += `<h3>Updates: software changes on a list of PCs</h3><p class="small">The tab: ${upd(j.updates.page, "read")}</p>`
+    + `<p class="small">Scripts (/api/MSS/updates): ${upd(j.updates.call, "call")}</p>`;
   s += `<h3>Software clicks</h3>` + hlist(j.software.by);
   s += `<h3>Explain ▸</h3>` + hlist(j.explain.by);
   return s + `</section>`;

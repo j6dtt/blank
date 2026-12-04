@@ -533,6 +533,75 @@ The limits are constants at the top of `inventory.py`. Step 2 (the
 charts of what the PCs are, with a virtual / physical switch) and Ask
 anything's look-ups are not built yet.
 
+Updates tab (seventh; link `#updates`): the software changes Aternity
+logged on the PCs you name, since a day you pick, as a time line. It
+answers "which updates reached these PCs, and when?". How it works: the
+app looks the names up in Aternity's device list (the one the Inventory
+tab holds), reads Aternity's change log for those PCs, 25 PCs a read, and
+turns its rows into changes by the rules an investigation's "What
+changed" uses. Nothing is kept: no list of PCs, no result.
+
+- **The search.** Paste the PC names (one per line, or separated by
+  commas, spaces or semicolons; capitals do not matter; a name given
+  twice counts once), pick the day under **Since** or click **7 / 14 /
+  30 / 90 days**, then **Show changes ▸**. At most 500 PCs and 90 days
+  back. While it reads, the line under the form says how far it is.
+- **Four figures**: names given (found in Aternity, not found), PCs with
+  a change (and with none), changes logged (updates, Windows updates,
+  installs, removals), days with a change (and the latest).
+- **What a time line cannot show**, under the figures: the PCs with **no
+  change** since that day (with the day Aternity last heard from them
+  when that was before it: a PC that is off gets no updates), the names
+  **not found** in Aternity, and the PCs whose change log **could not be
+  read** (never counted as "no change").
+- **Time line, the newest day first.** A block per day (its changes and
+  PCs; a day that is all virtual desktops, each in one minute, says
+  "their image"), a row per change: time, PC ("virtual desktop" when it
+  is one), program with its version (old → new for an update), and
+  **↑ Updated**, **+ Installed** or **− Removed**. A long day shows its
+  first 8 rows and **Show the other N of this day ▸**.
+- **Chips**: All, Updates, Windows updates, Installs, Removals, and
+  **Left out** when there is something: the rows not counted as changes
+  (a program removed and put back at the same version, one that comes
+  and goes in Aternity's log, 5 or more removals in one minute with no
+  install, given as one row). They are left out for the same reason an
+  investigation does not give them as changes to check.
+- **Only this PC** and **Only this program**: type part of a name, or
+  click a PC or a program in a row (a second click empties the box).
+  **Jump to** goes to a day.
+- **Export CSV** saves the rows shown, with the chip and the two boxes
+  applied (every row of each day): `updates-since-<day>.csv`.
+- **REST API ▸** opens a dialog with the address a script calls for the
+  same search, as JSON or CSV, and **Copy**.
+
+What counts as one update: a removal and an install of one program
+within 10 minutes (Aternity writes many updates as those two rows). A
+Windows update is a row whose kind of software is 'OS Update' in
+Aternity's change log; a host whose change log does not say the kind
+of software shows them as installs, and says so. Virtual desktops get
+their updates with their image, and Aternity's log time runs late
+there, usually by under a day.
+
+For a script, `GET /api/MSS/updates?since=YYYY-MM-DD&pcs=A,B,C` (or
+`days=7` instead of `since`; `&format=csv` for a CSV file; the same
+address with `POST` and `{"since": ..., "pcs": [...]}` for a long list).
+No key: it gives what the page gives, and the page has no login. The
+reply: `since`, `until`, `as_of`, `pcs_given`, `pcs_found`, `not_found`,
+`no_change` (each with `last_heard`), `unread`, `counts`, `changes` and
+`left_out` (one flat record per change, the newest first: `day` and
+`time_local` in the page's time zone, `time` in UTC, `pc`, `kind`
+virtual / physical, `software`, `change` installed / updated / removed,
+`version_before`, `version`, `type` as Aternity sends it,
+`windows_update`, `note`), `partial` (true when a PC's change log could
+not be read) and `note`. One read at a time: a second call waits 20
+seconds, then gets 429 "try again". What is wrong with a search is a
+400 that says it in words. The limits are constants at the top of
+`updates.py`. The reads and the calls are counted on the admin page's
+Statistics ("Updates: software changes on a list of PCs").
+
+Not in it: a list of PCs kept under a name (the names are pasted each
+time), what a PC without a change has now, and Ask anything's look-ups.
+
 ## The admin page
 
 Who uses the app and how, at `/admin`. No link from the main page: you
@@ -1294,6 +1363,18 @@ back to dev.
   in `./src/uxcorrelate/netim.py` to fix. Edit it there and run
   `docker compose restart`; then bring the same fix to dev by hand.
 
+- **The UPDATES tab** (`verify --updates`, only on its own): 1. is
+  Aternity's change log published with the columns the tab reads, and
+  the kind of software; 2. what it held in the last 24 hours (rows, PCs,
+  each word for a change and each kind of software as Aternity writes
+  them); 3. does it carry Windows updates (rows of kind 'OS Update' in
+  the last 30 days): yes with counts, or no, and then the tab shows
+  programs only; 4. the running app asked from inside its container as a
+  script would (`GET /api/MSS/updates`) about the 5 PCs with the most
+  rows and one made-up name: changes by kind, rows left out, 5 of 5
+  found, the made-up name said not found; 5. the same as CSV; 6. a wrong
+  day is refused. Counts only: no PC name.
+
 ### Virtual desktops
 
 Aternity marks each action on a virtual desktop (`VIRTUALIZATION`). Live
@@ -1340,6 +1421,14 @@ and the slow rule), `problems` (one row per object and measurement, with
 `slow_actions` of `of_slow`), `impact` (other users), `timeline` (`actions`
 and `marks`), `endpoints`, `mapped_objects` and `warnings`.
 
+The software changes on a list of PCs since a day (the Updates tab's
+own call, no key):
+
+```bash
+curl -s 'localhost:8080/api/MSS/updates?since=2026-11-24&pcs=PC-1,PC-2'
+curl -s 'localhost:8080/api/MSS/updates?days=7&pcs=PC-1,PC-2&format=csv'
+```
+
 ## How the clients call Riverbed
 
 - **Aternity**: basic auth (user name + REST API access token). Queries the
@@ -1371,6 +1460,7 @@ src/uxcorrelate/
   report.py      text report
   cli.py         command line
   inventory.py   the Inventory tab: Aternity's device list, hourly, in memory
+  updates.py     the Updates tab: software changes on the PCs named, since a day
   usage.py       the admin page's counts and who used the app
   secureview.py  the admin page's SecureView (devices people sit at)
   actions.py     the admin page's Actions (one user's actions today)

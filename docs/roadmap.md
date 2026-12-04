@@ -40,6 +40,25 @@ data, then its daily data with the people and desktops. See
 
 ## Waiting on you
 
+- **The UPDATES tab: built on dev 2026-12-02 (the user: "build it");
+  stage copy next.** A seventh tab, the Software tab untouched: paste
+  PC names, pick a day, and the software changes Aternity logged on
+  them since then come as a time line, the newest day first; chips by
+  kind, "Only this PC / program", Export CSV, and a call for scripts,
+  `GET /api/MSS/updates?since=YYYY-MM-DD&pcs=A,B` (no key, the user's
+  choice; `format=csv`; `POST` for a long list). 497 tests; the page
+  check counts the tab against what it draws (284 agree, 0 do not);
+  looked at in a real Chrome on dev (light, dark, a phone's width, the
+  slim bar). Stage copy: 10 files of `src/uxcorrelate`: `updates.py`
+  (new), `web.py`, `inventory.py`, `config.py`, `explain.py`,
+  `usage.py`, `verify.py`, `cli.py`, `static/index.html`,
+  `static/admin.html`; where the feed's copy (e446f17) is not on stage
+  yet, `secureview.py` too (11), with its `.env` line. Restart, then
+  `docker compose exec uxcorrelate uxcorrelate verify --updates`: it
+  says whether the live change log carries Windows updates, the one
+  thing not known. The whole of it: "Ideas", "Updates on a group of
+  targeted PCs".
+
 - **SecureView's feed for another platform: built on dev
   2026-11-25 (the user: "ONLY NEW DEVICE(S) RETURN(S) each call",
   "on demand, build it"); stage copy next.** `GET
@@ -744,6 +763,206 @@ data, then its daily data with the people and desktops. See
 
 ## Ideas
 
+- **Updates on a group of targeted PCs (the user, 2026-12-02: "Is
+  there desktop updates/patches info in Aternity? How do we find
+  new updates applied to a specific targetted PCs?", then "This
+  will be all software updates not just Windows updates"). Nothing
+  built: answered, with a plan.**
+  - Scope, the user's: every program's installs, updates and
+    removals, Windows updates among them.
+  - What Aternity holds (Riverbed's `$metadata`, the stage runs of
+    Nov 7-10): the change log has every install, update and removal
+    per PC with its time, kept 90 days or more (14 days on stage:
+    28,154 "Installed" and 31,055 "Uninstalled" rows, "Updated"
+    rows with the version before; the biggest update Adobe Acrobat
+    26.002.21901 to 26.002.22031 on 805 PCs), and a type column the
+    app does not read; the installed list has each program and each
+    Windows update (type "OS Update", no version; 112 updates,
+    21,782 installs on 5,336 PCs) with a last-change time; the
+    device list has the Windows version and the date it last
+    changed (older than 8 weeks on 4,897 of 5,418 PCs: it does not
+    move with the monthly patch). No source says what was offered,
+    is pending or failed: only what is installed.
+  - What the app does today: one PC (Ask anything, "What changed
+    on PC … in the last 14 days?": every program, version before
+    and after, 14 days at most; Inventory, its card, "Its
+    software": what it has now, each row with its last change),
+    one application over all PCs (Software, "Before and after the
+    update"), or one Windows update over all PCs (the Windows
+    flag's "not on N": only an update on more than half of its
+    Windows version's PCs).
+  - The gap: no way to name a group of PCs and see what arrived on
+    them since a day, and which of them did not get it.
+  - Not known on prod: does the change log carry Windows updates
+    (the app never read its type), and is the last-change time
+    filled on the installed list's rows. Programs do not wait for
+    it: the change log is proven for them. Seen with no copy: a PC
+    known to be patched, its card's "Its software".
+  - Plan, when the user says "build it": a box for PC names (a
+    pasted list; a beginning of a name as a second way) and a day,
+    up to 90 days back. The app reads those PCs' change log since
+    that day, 25 PCs a read (Aternity takes names joined by "or":
+    stage, Nov 20, 51 reads of 25 PCs in 103 s for the installed
+    list; not tried on the change log), pairs a removal and an
+    install into one update as an investigation does
+    (`cause._updates`), and shows per program and change "on N of
+    M" of the group; the PCs without it are told by what they have
+    now (already on the new version before that day, still on the
+    old one, not installed: their installed list, read with
+    `software.rows_of_pcs`); and per PC its changes, newest first.
+    Run as a job with its progress: 500 PCs are about 40 reads.
+    Said with it: a pooled virtual desktop gets its updates with
+    its image (Oct 13 and Nov 4 on prod, many products in one
+    minute), and the change log's time runs late there, usually by
+    under a day; programs that come and go in the log, and a batch
+    of removals in one minute, are one line and not counted as
+    updates (as investigations).
+  - **Three proposals mocked (the user, 2026-12-02: "Need proposals
+    of software/updates/patches changes since [date] for a list of
+    specific desktop with mockups"); nothing built, waiting for the
+    user's pick.** A design canvas (link in the session), in the
+    page's own look, the same made-up example in all three: 12 names
+    given, 11 found, 10 with a change, 39 changes of 6 kinds since
+    Nov 24. The top is the same in each: a panel "Changes on your
+    PCs" on the Software tab, a box for the PC names (one per line
+    or commas), "Since" with 7 / 14 / 30 / 90 days, "Show changes",
+    four figures (names given and found, PCs with a change, changes
+    logged, different changes), CSV.
+    - A. By change: one row per program and change (old version to
+      new), a bar "9 of 11 since Nov 24" with the PCs already on it
+      before that day in a lighter green, the days it arrived, and
+      "Show the PCs": those that got it with the time, those that
+      did not with what they have now (still on the old version,
+      program not installed, last heard from). Chips: Updates,
+      Windows updates, New installs, Removed. A PC's name opens all
+      of its changes.
+    - B. By desktop: one row per PC in the order given, its kind,
+      "5 changes: 3 updates, 1 Windows update, 1 install", a strip
+      of the days with a number on each day with changes, the
+      latest; "Show" lists its changes newest first. PCs with no
+      change (with when Aternity last heard from them) and names
+      not found are rows too.
+    - C. Grid: PCs down, the 6 changes on the most PCs across; a
+      cell says the day it arrived, "had it", "old version" / "not
+      on it" / "still has it", or a dash when the program is not on
+      that PC; "Only PCs missing something"; a line of "9 of 11"
+      under it.
+    - My recommendation: A, with a PC's own changes at a click on
+      its name (what B shows, without a second view of the same
+      rows). C reads well up to about 30 PCs and 6 changes, not for
+      a list of hundreds.
+    - Open, the user's: which proposal; whether a list of PCs is
+      typed each time (my recommendation for a first cut) or kept
+      under a name on the server as the Care list is.
+  - **None of the three fitted, and it is a tab of its own (the
+    user, 2026-12-02: "The current software tab should stay the
+    same, need new tab give it a name. Still don't see mockups fit
+    what I'm looking for").** Said plainly: I drew three ways of
+    adding things up before knowing what was wanted. Asked with
+    four sketches (a time line day by day, one table of every
+    change, a tile per PC of a kept list, charts first), the user
+    picked **the time line, day by day**, and **PC names pasted
+    each time** (nothing kept). The tab's name is mine, as asked:
+    **UPDATES**, seventh, after Inventory; the Software tab is not
+    touched. A, B and C are turned down and off the canvas.
+  - **The mock-up of the pick (same canvas, the same made-up
+    example; nothing built, waiting for "build it").** Two panels.
+    "Software changes on your PCs": the box of PC names, "Since"
+    with 7 / 14 / 30 / 90 days, "Show changes", four figures (names
+    given and found, PCs with a change, changes logged by kind,
+    days with a change and the latest), then what a time line
+    cannot show: the PCs with no change since that day, with when
+    Aternity last heard from them, and the names not found; CSV.
+    "Time line, the newest day first": chips by kind (updates,
+    Windows updates, installs, removals), "Only this PC" and "Only
+    this program" boxes, "Jump to" a day with its count; per day a
+    heading (the weekday, its changes and PCs; a day that is all
+    virtual desktops in one minute says "their image") and one row
+    per change: time, PC (a virtual desktop is marked), program
+    with its version or old to new, and "+ Installed" / "↑ Updated"
+    / "− Removed"; a day shows its first rows and "Show the other N
+    of this day"; a click on a PC or a program shows only its rows.
+    Under it: the days with no change, and the two rules (a removal
+    and an install within 10 minutes are one update; the log's time
+    runs late on virtual desktops).
+  - **Built on dev (the user, 2026-12-02: "build it"; no key).**
+    `updates.py` (new), the tab in `index.html`, `/api/updates` (a
+    job) and `/api/MSS/updates` in `web.py`, `verify --updates`, the
+    count on the admin page's Statistics, Explain's meanings, the page
+    check, the drawing (09), 18 tests (497 in all).
+    - Different from the mock-up, each for a reason. A chip **Left
+      out** (only when there is something): on the live Aternity a
+      virtual desktop's log has minutes with dozens of removals, and
+      programs removed and put back; an investigation never gives
+      those as changes, and a time line of every such row would bury
+      the updates. They are not counted, and are listed under that
+      chip (a batch of removals as one row). A chip **Other** only
+      when Aternity sends a word for a change the tab has no chip for
+      (a reinstall at the same version). The day's heading says "each
+      in one minute" for an image. The line of days with no change is
+      not drawn (the days are the blocks). "PCs", the app's word, not
+      "desktops". The reply has `time_local`, `windows_update`,
+      `unread` and `left_out` beside what the dialog's mock-up showed.
+    - Gaps found on dev before any copy. Was: an older Inventory test
+      with a fixed day failed from Nov 30 on (its PCs became "not
+      heard from" 8 days after its day); not from this change, the
+      committed code fails it too. Now: the test gives its own clock,
+      as the project's rule says. Was: with a seventh tab the page
+      scrolled sideways between 861 and 957 px. Now: the tabs slide
+      from 1,000 px down. Was: with a seventh tab the slim bar of a
+      page scrolled down was two rows high from 1,240 px down (and at
+      1,280 px with prod's four lights). Now: the tabs are closer
+      together there, the lights stay on one line, one slim row at
+      every width measured. Was: the Export CSV button's arrow was a
+      glyph the dev browser has no shape for. Now: a drawn arrow.
+    - Not done, said plainly: a list of PCs kept under a name; what a
+      PC without a change has now (still the old version, or no such
+      program); Ask anything's look-ups for a group of PCs; Windows
+      updates from the installed list. Not known until
+      `verify --updates` runs on stage: whether the live change log
+      carries Windows updates at all, and whether Aternity takes a
+      time span with 25 names joined by "or" for the change log (it
+      does for the installed list; refused, the tab reads one PC a
+      read, slower). Not measured: 500 PCs against the live Aternity.
+      On dev the made-up change log now has the kind of software and
+      marks its one KB as a Windows update: that is made up, not
+      evidence. No key means anyone who can reach the app can make it
+      read Aternity for up to 500 PCs, one read at a time: the same as
+      the page.
+  - **Export and a REST API added to the mock-up and the plan (the
+    user, 2026-12-02: "add export to csv and rest API to extract
+    data"); nothing built.** Beside the time line's title: "Export
+    CSV" (the rows shown, with the boxes and chips applied, every
+    row of each day; made in the page from the rows it holds, no
+    second read; the first mock-up had only a small "CSV" link in
+    the other panel) and "REST API", which opens an in-page dialog
+    with the call that gives a script what is on screen (drawn as a
+    second artboard).
+    - The call: `GET /api/MSS/updates?since=YYYY-MM-DD&pcs=A,B,C`,
+      beside the Care list's and SecureView's feeds; `&format=csv`
+      for the same columns as Export CSV; `POST` with
+      `{"since", "pcs": [...]}` for a long list.
+    - The reply, flat as SecureView's: `ready`, `since`, `as_of`,
+      `pcs_given`, `pcs_found`, `not_found`, `no_change` (each PC
+      with when Aternity last heard from it), `changes` (one record
+      per change, newest first: `day` local, `time` UTC, `pc`,
+      `kind`, `software`, `change` installed / updated / removed,
+      `version`, `version_before`, `type`), `partial` (Aternity's
+      reply was cut short), `note`.
+    - One reader for the page, the CSV and the call, so the three
+      cannot differ. Limits: 500 PCs and 90 days a call, one call
+      at a time (the next is told to try again). Calls counted on
+      the admin page's Statistics. `verify --updates` for stage and
+      prod: asks the running app as a script would, counts only,
+      and says whether Aternity's change log carries Windows
+      updates there (the point still not known).
+    - Open, the user's: a key or none. My recommendation: none. The
+      page gives the same rows and its CSV to anyone who can open
+      it, with no login, so a key on the call would protect nothing
+      and only add a secret to keep; no person is named in it
+      (SecureView's feed has a key because it gives people with
+      their AD name and department). With a key it would be as
+      SecureView's: its own line in .env, `X-API-Key`, HTTPS only.
 - **Device inventory: first cut works on stage (6cc9fac, photo of
   2026-11-21); next the user's pick of the usage charts**
   (the user, 2026-11-21: "build it"; 420 tests; clicked through in

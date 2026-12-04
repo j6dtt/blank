@@ -107,6 +107,11 @@ SOFTWARE_COLUMNS = {"device": "DEVICE_NAME", "name": "INSTALLED_SW_NAME", "versi
 # a PC's rows; name + version alone comes added up per PC (DEVICE_COUNT), ~42 per PC.
 SOFTWARE_USER_SCOPE = "Specific User"
 SOFTWARE_OS_UPDATE = "OS Update"
+# The change log's own column for the kind of software (Riverbed's $metadata; the same values as
+# INSTALLED_SOFTWARE's, not seen on a live change log yet: `verify --updates` says). It is not in
+# fields["software_changes"]: every investigation asks for all of those, and a column a host
+# does not publish is refused whole. The UPDATES tab asks for it only when $metadata lists it.
+SOFTWARE_CHANGE_TYPE = "INSTALLED_SW_TYPE"
 # When Aternity last heard from each PC and its agent's status (DEVICE_INVENTORY; names from
 # Riverbed's $metadata), read only by `verify --inventory` so far: does the list keep PCs that
 # are gone, for how long, and are they still in the installed software list (the user,

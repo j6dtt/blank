@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import after_start, care, impact, inventory, logons, normal, software, today
+from . import after_start, care, impact, inventory, logons, normal, software, today, updates
 from .assess import HOURS, ISOLATED, MIN_ACTIONS, MIN_STARTS, VERDICT_PCS, WIDESPREAD
 from .chat import RATIO, allowed, clean, numbers
 from .cause import DISK_BACK
@@ -342,10 +342,37 @@ GLOSSARY: dict[str, dict[str, str]] = {
         "Find a PC": "By PC name, the last person on it, or its serial number, from the latest read. The card "
                      "shows what Aternity's device list holds for the PC, as Aternity sends it.",
     },
+    "updates": {
+        "Updates tab": f"The software changes Aternity logged on the PCs you name, since the day you pick, read "
+                       f"from Aternity's change log when you press Show changes. At most {updates.MAX_PCS} PCs and "
+                       f"{updates.MAX_DAYS} days back. Nothing is kept: the names are pasted each time.",
+        "names given": "The PC names pasted, each counted once. Found: in Aternity's device list, as the Inventory "
+                       "tab last read it, or in its change log.",
+        "Not found in Aternity": "A name that is in neither Aternity's device list nor its change log: a "
+                                 "spelling to check, or a PC Aternity does not know.",
+        "No change since": "A PC Aternity knows with no counted change since that day. When Aternity last heard "
+                           "from it before that day, the day is said: a PC that is off gets no updates.",
+        "changes logged": "The rows of the time line: updates, Windows updates, installs and removals, each "
+                          "counted once.",
+        "Updated": f"The program's version changed: Aternity logged it as updated, or as a removal and an install "
+                   f"of the same program within {updates.SOFTWARE_UPDATE_GAP_MIN} minutes, which is one update "
+                   "(the version before, then the new one).",
+        "Installed": "Aternity logged the program as installed, with no removal of it just before.",
+        "Removed": "Aternity logged the program as uninstalled, with no install of it just after.",
+        "Windows update": f"A row whose kind of software, as Aternity sends it, is '{updates.SOFTWARE_OS_UPDATE}'. "
+                          "It has no version.",
+        "Left out": f"Rows not counted as changes, as in an investigation's \"What changed\": a program removed "
+                    f"and put back at the same version, a program that comes and goes in Aternity's log, and "
+                    f"{updates.REMOVED_TOGETHER} or more removals in one minute with no install (one row).",
+        "their image": "A virtual desktop gets its updates with its image, all in one minute. Aternity's log "
+                       "time runs late there, usually by under a day.",
+        "Export CSV": "A CSV file of the rows shown, with the chips and the two boxes applied.",
+        "REST API": "The address a script calls for the same changes as this tab shows, as JSON or as a CSV file.",
+    },
 }
 
 TABS = {"today": "Today", "care": "Care list", "investigate": "Investigate", "startups": "Start-ups",
-        "software": "Software", "inventory": "Inventory"}
+        "software": "Software", "inventory": "Inventory", "updates": "Updates"}
 
 SYSTEM = (f"You explain one panel of a web page to IT staff in plain English. The page shows the experience of "
           f"the company's PC users, from Riverbed Aternity. You are given the panel's lines exactly as the page "
@@ -609,6 +636,19 @@ SAMPLES = (
         "No date from Aternity 200 · 7.7%",
         "A PC with no date is not gone: Aternity just gives no time for it.",
     ], "Are the 200 PCs with no date gone?", ("not gone", "does not mean", "no time", "not")),
+    ("updates", "Software changes on your PCs", [
+        "40 names given | 37 found in Aternity · 3 not found",
+        "31 PCs with a change | 6 with none since Nov 24",
+        "212 changes logged | 150 updates · 31 Windows updates · 22 installs · 9 removals",
+        "No change since Nov 24: SAMPLE-PC-07 (last heard Nov 19), SAMPLE-PC-11",
+        "Not found in Aternity: SAMPLE-PC-90, SAMPLE-PC-91, SAMPLE-PC-92",
+    ], "Why does SAMPLE-PC-07 have no change?", ("nov 19", "last heard", "off", "no counted change")),
+    ("updates", "Time line, the newest day first", [
+        "Wednesday, Dec 2 | 3 changes · 2 PCs",
+        "09:40 | SAMPLE-PC-05 | Sample Meetings 6.6.11 | + Installed",
+        "09:12 | SAMPLE-PC-01 | Sample Mail 16.1.900 → 16.2.1100 | ↑ Updated",
+        "02:40 | SAMPLE-PC-01 | KB5550001 Windows update | + Installed",
+    ], "What happened to Sample Mail on SAMPLE-PC-01?", ("16.2.1100", "updated", "16.1.900")),
 )
 SIZES = (4_000, 12_000, 40_000)  # characters of panel lines: a tile, a whole tab, a whole investigation
 LONG_QUESTION = "How many PCs does the line about update KB5559999 give, and what does that line mean?"

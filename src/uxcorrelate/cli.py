@@ -177,9 +177,9 @@ def cmd_verify(args) -> int:
                            for n in config_notes(args.config)]
     # each part guarded (verify.part): every result is printed at the end, and one error had printed none
     if (args.overview or args.versions or args.software or args.clients or args.inventory
-            or args.actions or args.usage):  # one Aternity part only
+            or args.actions or args.usage or args.updates):  # one Aternity part only
         from .verify import (verify_actions, verify_clients, verify_inventory, verify_overview, verify_software,
-                             verify_usage, verify_versions)
+                             verify_updates, verify_usage, verify_versions)
         client = AternityClient(settings.aternity)
         item, run = (("overview", lambda: verify_overview(settings, client)) if args.overview else
                      ("versions", lambda: verify_versions(settings, client)) if args.versions else
@@ -188,6 +188,7 @@ def cmd_verify(args) -> int:
                      ("inventory", lambda: verify_inventory(settings, client, args.columns)) if args.inventory else
                      ("actions", lambda: verify_actions(settings, client)) if args.actions else
                      ("usage", lambda: verify_usage(settings, client)) if args.usage else
+                     ("updates", lambda: verify_updates(settings, client)) if args.updates else
                      ("software", lambda: verify_software(settings, client, pc=args.pc)))
         checks += part(item, run, client=client)
         print(render_checks(checks))
@@ -303,6 +304,9 @@ def main(argv: list[str] | None = None) -> int:
     ver.add_argument("--feed", action="store_true",
                      help="only SecureView's feed for another platform (GET /api/MSS/secureview/new): asks the "
                           "running app as that platform would, counts what it gives (no device or user names shown)")
+    ver.add_argument("--updates", action="store_true",
+                     help="only the UPDATES tab: what Aternity's change log holds (does it carry Windows updates?), "
+                          "then the running app asked as a script would (GET /api/MSS/updates); counts only, no PC names")
     ver.add_argument("--usage", action="store_true",
                      help="only the PCs in use: per day and per month by kind of PC with their share of Aternity's "
                           "device list, how far back daily app usage goes, people a day (no PC or user names shown)")

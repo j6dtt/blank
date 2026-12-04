@@ -617,6 +617,17 @@ class Inventory:
                     "as_of_local": self.as_of.astimezone(self.zone).strftime("%b %d, %H:%M"),
                     "rows": [self._brief(pc, what) for pc, what in j["pcs"][:PCS_SHOWN]]}
 
+    def pc(self, name: str) -> dict | None:
+        """One PC of the device list by its name in any capitals (the UPDATES tab's look-up):
+        Aternity's spelling, when it last heard from the PC, and whether it is a virtual desktop
+        (None: Aternity gives no kind of device). None: not in the list as last read."""
+        with self.lock:
+            pc = self.pcs.get(str(name or "").strip().lower())
+            if pc is None:
+                return None
+            return {"name": pc["name"], "heard": pc["heard"],
+                    "virtual": is_virtual(self._kind(pc)) if R["kind"] in self.have else None}
+
     def find(self, text: str) -> dict:
         """PCs whose name, last user or serial number has the text (any case), names that start
         with it first."""

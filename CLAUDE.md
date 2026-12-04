@@ -754,6 +754,73 @@ demo mode: nothing in `src/` knows about it.
   `<title>` is what Explain reads. Not built: the people line (step
   4; the username is filled on every row on stage), a click that lists
   a day's PCs (no PC name is kept).
+- `updates.py`: the "Updates" tab, seventh (`/api/updates`, `#updates`;
+  the user, Dec 2 2026: "How do we find new updates applied to a
+  specific targetted PCs?", "This will be all software updates not just
+  Windows updates", "Need proposals of software/updates/patches changes
+  since [date] for a list of specific desktop with mockups", "The
+  current software tab should stay the same, need new tab give it a
+  name. Still don't see mockups fit what I'm looking for" (three
+  proposals that added things up were turned down: by change, by
+  desktop, a grid), then the pick of a time line day by day with the
+  names pasted each time, "add export to csv and rest API to extract
+  data", "build it"; docs/roadmap.md). One reader, `read`, for the
+  page's job (`POST /api/updates`), its CSV and the call for scripts
+  (`GET` / `POST /api/MSS/updates`, `format=csv`; no key: the page
+  gives the same rows with no login, the user's choice): the three
+  cannot differ. Nothing is kept. The names (`names_of`: commas, white
+  space, semicolons, each once) are looked up in the device list the
+  Inventory tab holds (`Inventory.pc`: Aternity's spelling, last heard,
+  virtual or not), then the change log is read `BATCH` (25) PCs a read
+  with the names joined by "or" in brackets after the time span (as
+  `client.boots(usernames=)` on live), from `BEFORE_DAYS` (14) before
+  the day only to pair rows; refused or cut short for several PCs: each
+  alone, a second time one PC a read from there on; `FAILS_STOP` PCs in
+  a row that fail end the read. Changes by `cause._updates` and
+  `batch_removals`, an investigation's own rules, not a copy: a pair
+  within `SOFTWARE_UPDATE_GAP_MIN` is one "updated"; what an
+  investigation never gives as a change to check is `left_out`, not
+  counted (put back at the same version, comes and goes, a batch of
+  removals as one row with its programs in ABC order). A Windows update
+  is `SOFTWARE_OS_UPDATE` in the change log's own kind-of-software
+  column, `config.SOFTWARE_CHANGE_TYPE`, which is NOT in
+  `fields["software_changes"]` (every investigation asks for all of
+  those, and a column a host lacks is refused whole): asked for only
+  when $metadata has it (`Inventory.schema`), else `typed` False and a
+  note. Whether the live change log carries Windows updates is not
+  known: `verify --updates` says. One flat record per change (`day`,
+  `time_local` in the page's zone, `time` UTC, `pc`, `kind`,
+  `software`, `change`, `version_before`, `version`, `type`,
+  `windows_update`, `group`: the chip it counts under, `GROUPS`,
+  `note`). A change log that could not be read is `unread`, never "no
+  change" (`partial`); a name in neither the device list nor the log is
+  `not_found`, and `unknown` while the device list is not read
+  (`listed`). The page counts by: found = with a change + `no_change`;
+  given = found + not found + unknown + unread. Limits `MAX_PCS` 500,
+  `MAX_DAYS` 90 (`since_of`: a 400 in words, Aternity not asked); one
+  read at a time (`updates_lock` in web.py: `BUSY_WAIT_S`, then 429).
+  CSV: `CSV_COLUMNS`, sent in the reply as `csv` so the page's Export
+  CSV (`upCsvText`, the rows shown) writes by the same list; a cell
+  that starts with = + - @ gets a ' (`csv_cell`, `upCell`: keep both).
+  Counted on Statistics (`usage.run` "updates" / "updates-call",
+  view `updates.page` / `.call`). Page: `up*` functions and `UP` in
+  index.html (`upBox`; `renderUp`, `upChips`, `upDraw`, `upDay`,
+  `upRow`; `UP_DAY_ROWS` 8 rows of a day before "Show the other N";
+  the REST dialog is `swDialog`); Explain's meanings and two samples
+  (`explain.GLOSSARY["updates"]`); the page check runs a search of
+  every dev PC and counts every figure, chip, day and CSV line against
+  the rows drawn (`updates_tab`). Its drawing: docs/diagrams/09. Not
+  built: a list of PCs kept under a name, what a PC without a change
+  has now, Ask anything's look-ups, Windows updates from the installed
+  list (only if `verify --updates` says the log has none).
+- `verify --updates` (`verify.verify_updates`, only on its own): 1. the
+  change log published with the tab's columns and the kind of software;
+  2. the last `UPD_HOURS` whole: rows, PCs, each change word and kind
+  of software as sent; 3. rows of kind 'OS Update' in `UPD_WIN_DAYS`:
+  yes with counts, or no (then the tab shows programs only); 4. the
+  running app asked from inside its container (port 8080) about the
+  `UPD_PCS` PCs with the most rows and a made-up name (`UPD_NO_PC`);
+  5. the same as CSV; 6. a wrong day is a 400. Counts only.
 - `software_chat.py`: the Software tab's look-ups. Ask anything uses its
   blocks as they are (`agent.SOFTWARE_TOOLS`); its own chat "Ask about
   software" (`/api/software/chat`, the same loop as `chat.converse`) is
@@ -1419,7 +1486,7 @@ demo mode: nothing in `src/` knows about it.
   always (20 kept by count dropped running ones).
 - `static/index.html` is the single-page UI. It is dependency-free and draws
   its charts with inline SVG. Tabs, in order: Today, Care list,
-  Investigate, Start-ups, Software, Inventory (`mode()`; each with a link,
+  Investigate, Start-ups, Software, Inventory, Updates (`mode()`; each with a link,
   `TAB_LINK`). A tab opens where it was left (`scrollOf`), at its top when
   a result is put in it (`mode(tab, true)`) or it is clicked when open.
   Scrolled down to the tabs, the bar pins as one slim row (`pinBar`,
@@ -1583,9 +1650,14 @@ demo mode: nothing in `src/` knows about it.
   `<title>`; empty: the brand alone). The top bar (proposal B + folder
   tabs, the user's picks): crest, brand | title, lights at the right;
   then the tabs in capitals, the open one parchment, joined to the page.
-  On a phone the tabs slide sideways (from 860 px down: six tabs are
-  wider; between 641 and about 830 px the whole page scrolled sideways,
-  found Nov 22 2026). The lights show `ai.services`'
+  On a phone the tabs slide sideways (from 1,000 px down: seven tabs
+  need 958 px; six were wider than 830 px and the whole page scrolled
+  sideways, found Nov 22 2026; a new tab moves this point: measure it).
+  In the slim bar of a page scrolled down the tabs are closer together,
+  the lights stay on one line and the tabs slide when there is no room
+  (with a seventh tab the lights wrapped and the bar was two rows high
+  from 1,240 px down, and at 1,280 px with prod's four lights: dev,
+  Dec 2 2026). The lights show `ai.services`'
   `name` as written; `ai.chat` matches it whatever the capitals.
 - The look, Parchment | Dark (the user, Nov 22 2026: "Add dark and
   current theme switch on page", three dark looks mocked, "Build A and
@@ -1615,8 +1687,8 @@ demo mode: nothing in `src/` knows about it.
   console).
 - The logic drawings (`docs/diagrams`, one per tab and one for what
   every tab shares: 01 Today, 02 Care list, 03 Investigate, 04
-  Start-ups, 05 Software, 06 Admin page, 07 Inventory, 08 Ask anything,
-  Explain and the top bar; the user, Nov 22 2026: "Update logic
+  Start-ups, 05 Software, 06 Admin page, 07 Inventory, 09 Updates, 08
+  Ask anything, Explain and the top bar; the user, Nov 22 2026: "Update logic
   diagrams and add missing if needed") are written by
   `docs/diagrams/make_diagrams.py` from the code's own constants, each
   as `.drawio` + `.png` + `.pdf`. After a rule changes: change its
