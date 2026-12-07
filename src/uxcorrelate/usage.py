@@ -39,7 +39,7 @@ GIVE_UP = timedelta(hours=2)  # Aternity sends rows late: a visit not placed by 
 ONE_ADDRESS = 10  # at least this many visits, all from one address: people cannot be told apart
 SAVE_EVERY_S = 60  # the day's file is written at most this often (and after each read of Aternity)
 TABS = {"today": "Today", "care": "Care list", "investigate": "Investigate", "startups": "Start-ups",
-        "software": "Software", "inventory": "Inventory", "updates": "Updates"}
+        "software": "Software", "inventory": "Inventory", "updates": "Updates Tracker"}
 # what an investigation found first (answer["found"][0]["issue"], correlate._issue), in words
 FOUND = {"disk": "a failing disk", "crash": "an app crash", "hang": "an app hang", "system": "a system event",
          "background": "a background crash", "limit": "a PC limit (CPU, memory, disk queue)",
@@ -436,7 +436,7 @@ class Usage:
                          "seconds": secs(runs("startups"))},
             "software": {"n": len(runs("software")),
                          "by": Counter(r.get("by") or "?" for r in runs("software")).most_common()},
-            # the UPDATES tab's reads of the change log, and the calls of its REST address by scripts
+            # Updates Tracker's reads of the change log, and the calls of its REST address by scripts
             "updates": {k: {"n": len(rs), "failed": sum(1 for r in rs if not r.get("ok", True)),
                             "pcs": sum(r.get("pcs", 0) for r in rs), "changes": sum(r.get("changes", 0) for r in rs),
                             "seconds": secs(rs), "last_local": local(rs[-1]["t"]) if rs else None,

@@ -467,7 +467,7 @@ def test_the_dark_look_is_written_the_same_wherever_it_is_written():
     import re
     static = Path(inv.__file__).parent / "static"
     looks = {}
-    for name in ("index.html", "admin.html"):
+    for name in ("index.html", "admin.html", "updates.html"):  # the Updates page of its own has the switch too
         page = (static / name).read_text()
         by_pc = re.search(r'@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme="light"\]\) \{(.*?)\}', page, re.S)
         by_switch = re.search(r'\n  :root\[data-theme="dark"\] \{(.*?)\}', page, re.S)
@@ -481,3 +481,4 @@ def test_the_dark_look_is_written_the_same_wherever_it_is_written():
     shared = set(looks["index.html"]) & set(looks["admin.html"])
     assert {"--bg", "--panel", "--text", "--muted", "--border", "--accent", "--bad", "--warn", "--ok", "--head", "--brass", "--on"} <= shared
     assert all(looks["index.html"][k] == looks["admin.html"][k] for k in shared)
+    assert looks["updates.html"] == looks["index.html"]  # cut from the main page: every colour, not only the shared ones

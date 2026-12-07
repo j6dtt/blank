@@ -3020,7 +3020,7 @@ def _right(call, want) -> bool:
 
 
 # ---------------------------------------------------------------- Active Directory
-UPDATES = "UPDATES tab"
+UPDATES = "Updates Tracker"
 UPD_HOURS = 24  # verify --updates: the change log read whole for this long, to see what it holds
 UPD_ROWS = 20_000  # ... rows asked for at most
 UPD_WIN_DAYS = 30  # Windows updates are looked for this far back (they come about once a month)
@@ -3032,15 +3032,25 @@ UPD_ITEMS = ("1. Aternity's change log", "2. what it held in the last day", "3. 
              "4. the running app's answer", "5. the same as a CSV file", "6. a day that is no day")
 
 
-def verify_updates(settings: Settings, client: AternityClient, get=None, now: datetime | None = None) -> list[Check]:
-    """`verify --updates` (the user's "build it" of the UPDATES tab, Dec 2 2026; a check for stage and
+def verify_updates(settings: Settings, client: AternityClient, get=None, now: datetime | None = None, here=None) -> list[Check]:
+    """`verify --updates` (the user's "build it" of Updates Tracker, then a tab, Dec 2 2026; a check for stage and
     prod, where nothing can be pasted). 1. is Aternity's change log published, with the columns the
-    tab reads and the kind of software; 2. what it held in the last UPD_HOURS hours: rows, PCs, each
+    page reads and the kind of software; 2. what it held in the last UPD_HOURS hours: rows, PCs, each
     word for a change and each kind of software as Aternity writes them; 3. does it carry Windows
-    updates (not known before this check: the tab's "Windows updates" rests on it); 4. the running
+    updates (not known before this check: the page's "Windows updates" rests on it); 4. the running
     app asked as a script would, GET /api/MSS/updates, about the UPD_PCS PCs with the most rows and
     one made-up name; 5. the same as CSV; 6. a wrong day is refused in words. Counts only: no PC
-    name is printed (the names go to the app inside its own container)."""
+    name is printed (the names go to the app inside its own container). Updates Tracker is a page of its own
+    since Dec 7 2026, on a host only when its two files are (web.py, updates_in): without them this says
+    so and checks nothing."""
+    from pathlib import Path
+
+    here = Path(here or Path(__file__).parent)  # the app's code folder (a test gives its own)
+    lacks = [f for f in ("updates.py", "static/updates.html") if not (here / f).is_file()]
+    if lacks:
+        return [Check(UPDATES, "on this host", None, "Updates Tracker is not on this host (src/uxcorrelate/"
+                      f"{' and src/uxcorrelate/'.join(lacks)} {'is' if len(lacks) == 1 else 'are'} not here): "
+                      "nothing to check.")]
     try:
         schema = parse_odata_metadata(client.http.request("GET", "/$metadata", headers={"Accept": "application/xml"}).text)
     except (ApiError, ET.ParseError) as exc:
@@ -3062,15 +3072,15 @@ def _updates_check(settings: Settings, client: AternityClient, schema: dict[str,
     ts, dev, name, chg = f.get("timestamp"), f.get("device"), f.get("name"), f.get("change")
     if not E or E not in schema:
         return [Check(UPDATES, one, False, f"This Aternity does not publish its change log ({E or 'no source is set'}): "
-                      "the UPDATES tab has nothing to read.", "Tell Claude this line.")]
+                      "Updates Tracker has nothing to read.", "Tell Claude this line.")]
     lacks = [c for c in (ts, dev, name, chg, f.get("version"), f.get("version_before")) if not c or c not in schema[E]]
     if not ts or not dev or ts not in schema[E] or dev not in schema[E]:
         return [Check(UPDATES, one, False, f"The change log ({E}) has no time or no PC column as config.yaml names them "
-                      f"({ts}, {dev}): the tab cannot read it.", "Tell Claude this line.")]
+                      f"({ts}, {dev}): Updates Tracker cannot read it.", "Tell Claude this line.")]
     typed = SOFTWARE_CHANGE_TYPE in schema[E]
     out = [Check(UPDATES, one, not lacks,
-                 (f"Published ({E}), but without {', '.join(str(c) for c in lacks)}: the tab asks for it and is refused."
-                  if lacks else f"Published ({E}) with every column the tab reads")
+                 (f"Published ({E}), but without {', '.join(str(c) for c in lacks)}: Updates Tracker asks for it and is refused."
+                  if lacks else f"Published ({E}) with every column Updates Tracker reads")
                  + ("" if lacks else ", and the kind of software." if typed else
                     f". It has no {SOFTWARE_CHANGE_TYPE} column: a Windows update cannot be told apart from a program here."),
                  "Tell Claude this line." if lacks else "")]
@@ -3106,10 +3116,10 @@ def _updates_check(settings: Settings, client: AternityClient, schema: dict[str,
                              f"'{SOFTWARE_OS_UPDATE}' in the last {UPD_WIN_DAYS} days, on {len({r.get(dev) for r in win}):,} PCs, "
                              f"{len({r.get(name) for r in win}):,} different update{'' if len({r.get(name) for r in win}) == 1 else 's'}"
                              + (f"; the latest on {day(max(times))}." if times else ".")
-                             + " The tab's \"Windows updates\" counts them."))
+                             + " Updates Tracker's \"Windows updates\" counts them."))
         else:
             out.append(Check(UPDATES, three, None,
-                             f"No: no row of kind '{SOFTWARE_OS_UPDATE}' in the last {UPD_WIN_DAYS} days. The tab will show "
+                             f"No: no row of kind '{SOFTWARE_OS_UPDATE}' in the last {UPD_WIN_DAYS} days. Updates Tracker will show "
                              "programs only; a PC's Windows updates are in its installed list (Inventory, the PC's card, "
                              "\"Its software\").", "Tell Claude this line: Windows updates would have to be read from the "
                              "installed list."))
@@ -3135,8 +3145,9 @@ def _updates_check(settings: Settings, client: AternityClient, schema: dict[str,
         except Exception:
             pass
         return out + [Check(UPDATES, four, False, f"Answered {r.status_code}: {why or 'no reason given'}",
-                            "A 404 or 405: web.py and updates.py of this change are not both copied, or the app was not "
-                            "restarted after the copy. A 429: another read was running, run this again.")]
+                            "A 404 or 405: web.py, updates.py and static/updates.html of this change are not all "
+                            "copied, or the app was not restarted after the copy. A 429: another read was running, run "
+                            "this again.")]
     j = r.json()
     c = j.get("counts") or {}
     kinds = " · ".join(f"{c.get(g, 0):,} {label.lower() if g != 'windows' else label}" for g, label in updates.GROUPS.items()
@@ -3490,7 +3501,7 @@ def verify_ai(settings: Settings, transport=None, env=None) -> list[Check]:
     import os
     import time
 
-    from .ai import LOGINS, AiClient, reply_message, tool_call
+    from .ai import LOGINS, AiClient, reply_message, token_id_env, tool_call
     from .chat import chat_service
     from . import software_chat
     env = os.environ if env is None else env
@@ -3509,14 +3520,44 @@ def verify_ai(settings: Settings, transport=None, env=None) -> list[Check]:
             add("settings", False, "base_url not set.", f"Set base_url in config.yaml ({where}).")
             continue
         key = env.get(cfg.key_env, "") if cfg.key_env else ""
-        add("key", None, f"{cfg.key_env} is set (not shown)." if key else
-            f"No key: {cfg.key_env or 'key_env'} is not set in .env. Trying without one. If the service needs "
-            "a key: add the line to .env, then `docker compose up -d` (a restart does not re-read .env).")
+        if getattr(cfg, "token_url", ""):  # no fixed key: a token, asked for with a client id and secret
+            id_env = token_id_env(cfg)
+            lack = [n or "key_env" for n, v in ((cfg.key_env, key), (id_env, env.get(id_env, "") if id_env else "")) if not v]
+            if lack:
+                add("key", False, f"This service gives a token (token_url is set), and {' and '.join(lack)} "
+                    f"{'is' if len(lack) == 1 else 'are'} not set in .env.",
+                    f"Add to .env: {cfg.key_env or '<the name in key_env>'}=<the client secret> and "
+                    f"{id_env or '<that name>_ID'}=<the client id>, then `docker compose up -d` "
+                    "(a restart does not re-read .env).")
+                continue
+            add("key", None, f"{cfg.key_env} (the client secret) and {id_env} (the client id) are set (not shown).")
+            try:
+                got = AiClient(cfg, key, cfg.login, transport, env=env).token(fresh=True)
+            except ApiError as exc:
+                add("token", False, f"The token address gave none: {exc.short().removeprefix('no access token: ')}.",
+                    f"Check token_url in config.yaml ({where}) and that this host is allowed to reach it. "
+                    "Tell Claude this line." if exc.status is None and "no access_token" not in exc.short() else
+                    "Tell Claude this line: the reply names the token otherwise (ai.py, TOKEN_FIELD)."
+                    if exc.status is None else
+                    f"It refused. Check the .env lines {cfg.key_env} (the client secret) and {id_env} (the client "
+                    f"id), and token_scope in config.yaml ({where}); after a change to .env `docker compose up -d` "
+                    "(a restart does not re-read .env).")
+                continue
+            add("token", True, f"Given in {got['took']:.1f} s. " + (
+                f"It lasts {_how_long(got['lasts'])} ({'the reply says so' if got['said'] == 'expires_in' else 'read in the token itself'}): "
+                "a new one is asked for a minute before, and at once when the service refuses the one held."
+                if got["lasts"] else
+                "Nothing says how long it lasts: it is used until the service refuses it, then a new one is asked "
+                "for and the question is sent once more."))
+        else:
+            add("key", None, f"{cfg.key_env} is set (not shown)." if key else
+                f"No key: {cfg.key_env or 'key_env'} is not set in .env. Trying without one. If the service needs "
+                "a key: add the line to .env, then `docker compose up -d` (a restart does not re-read .env).")
 
         # reachable, and which login header it takes
         client, models, listed, refused = None, [], False, None
         for login in ([cfg.login] if cfg.login else LOGINS) if key else [""]:
-            client = AiClient(cfg, key, login, transport)
+            client = AiClient(cfg, key, login, transport, env=env)
             started = time.monotonic()
             try:
                 models, listed = client.models(), True
@@ -3543,6 +3584,12 @@ def verify_ai(settings: Settings, transport=None, env=None) -> list[Check]:
                 add("login", None, f"It takes the key in an \"{login}\" header. Add `login: {login}` to "
                     f"config.yaml ({where}) so the chat uses it too.")
             break
+        if refused is not None and getattr(cfg, "token_url", ""):
+            add("reachable", False, f"The token was given, and the service refused it ({refused.short()})"
+                + (", as a Bearer token and as an api-key header." if not cfg.login else "."),
+                f"Is token_scope in config.yaml ({where}) the one this service asks for, and base_url still its "
+                "chat address? Tell Claude this line.")
+            continue
         if refused is not None:
             add("reachable", False, (f"The service refused the key ({refused.short()}), as a Bearer key and "
                                      "as an api-key header." if key and not cfg.login else
@@ -3574,6 +3621,8 @@ def verify_ai(settings: Settings, transport=None, env=None) -> list[Check]:
             fix = (f"No chat API at base_url + {cfg.chat_path}. Ask the AI service's admin for its chat "
                    f"address and set base_url ({where}) to the part before {cfg.chat_path}."
                    if exc.status == 404 else
+                   f"The token was refused for chat. Is token_scope in config.yaml ({where}) the one this "
+                   "service asks for? Tell Claude this line." if exc.status in (401, 403) and getattr(cfg, "token_url", "") else
                    f"The key was refused for chat. Try `login: api-key` (or `login: bearer`) in config.yaml "
                    f"({where}), and check the .env line {cfg.key_env}." if exc.status in (401, 403)
                    else "Tell Claude this line.")
@@ -3637,6 +3686,17 @@ def verify_ai(settings: Settings, transport=None, env=None) -> list[Check]:
         _answers(client, add)
         _code_answers(client, add, env)
     return checks
+
+
+def _how_long(seconds: float) -> str:
+    """A token's life in words: "about 60 minutes", "about 8 hours", "90 seconds"."""
+    if seconds < 120:
+        return f"{round(seconds):,} seconds"
+    if seconds < 2 * 3600:
+        return f"about {round(seconds / 60):,} minutes"
+    if seconds < 2 * 86400:
+        return f"about {round(seconds / 3600):,} hours"
+    return f"about {round(seconds / 86400):,} days"
 
 
 def _on_pages(settings: Settings, cfg, used) -> str:

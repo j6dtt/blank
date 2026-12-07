@@ -110,6 +110,15 @@ ai:
   #   base_url: ""    # the service's API address, up to and including /v1
   #   model: ""       # the model's name on that service (verify lists them)
   #   key_env: ""     # the .env line that holds its key, e.g. AI_KEY_1
+  #   # Only for a service that wants an access token (a client id and a
+  #   # client secret are sent to a token address, the token it gives goes
+  #   # with each call and is renewed by the app). Leave these out for a
+  #   # service with a fixed key.
+  #   token_url: ""     # the address the token is asked from. key_env then
+  #                     # holds the client secret, and the client id goes
+  #                     # in .env on the line <key_env>_ID, e.g. AI_KEY_1_ID
+  #   token_scope: ""   # the scope to ask for, when the service wants one
+  #   token_id_env: ""  # another .env line for the client id, if you must
 
 # Optional: Active Directory, read only (users and computers). Every key
 # may stay empty: the domain is this host's DNS search domain, its domain

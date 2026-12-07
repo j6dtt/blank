@@ -40,8 +40,194 @@ data, then its daily data with the people and desktops. See
 
 ## Waiting on you
 
-- **The UPDATES tab: built on dev 2026-12-02 (the user: "build it");
-  stage copy next.** A seventh tab, the Software tab untouched: paste
+- **Updates Tracker (the name since Dec 7; "Updates" before):
+  EXPERIMENTAL, on a page of its own, no link on the main page, held
+  on prod; and GPT-5.4's token login. Both built on dev 2026-12-07
+  (the user: "I
+  have not pushed Updates tab into prod and want to hold, only stage.
+  We need to push this to prod. How do we do this?", "Let's move
+  Updates tab to its own HTML page, add gpt new auth. Make sure this
+  change will work for both prod and stage. Stage already has Updates
+  tab deployed. Thought be fore build", then the go: "Let's do that but
+  make note that Updates is still under experimental and continue
+  development. Once completed, it's moved to main"; then, on the
+  first build, which had a dashed link "Updates experimental" after
+  the tabs: "No link on main to Updates" and "Change Updates to
+  Updates Tracker"). Stage copy next, then the login's four files to
+  prod.**
+  - **The note the user asked for: Updates Tracker is experimental and
+    still being developed. When it is completed it moves back into the
+    main page as a tab.** Until then it is never on a prod copy list.
+  - How it works: it is on a host only when its two own files are
+    there, `updates.py` and `static/updates.html`. Then the page is at
+    `/updates`, opened by its address: the main page has no link to it
+    and holds nothing of it, on any host. Without the two files the
+    page, `/api/updates` and `/api/MSS/updates` answer 404, the admin
+    page's Statistics leave its lines out, and `verify --updates` says
+    it is not on the host. Every other file is the same on both
+    hosts, so a later change to `index.html` or `web.py` no longer
+    brings it to prod.
+  - The page: the tab's own code, cut out of `index.html` (search,
+    four figures, time line, chips, the two boxes, Jump to, Export
+    CSV, REST API dialog), under a bar of two rows: the brand with
+    "← Main page" and the Parchment | Dark switch, then the tags
+    UPDATES TRACKER and EXPERIMENTAL; and a line saying it is
+    experimental and will move into the main page.
+  - The name: "Updates Tracker" on the page, in the browser tab, on
+    the admin page's Statistics and Load panel, in the log and in
+    `verify --updates`' lines. Kept as they are: the addresses
+    (`/updates`, `/api/MSS/updates`), the option `verify --updates`,
+    the file names and the CSV's file name (scripts on stage use
+    them), and the chip "Updates" on the page, which is a kind of
+    change, not the page's name.
+  - Turned down by the user: the dashed link on the main page (built
+    first, shown only where installed), and with it the old tab link
+    `#updates` going to the page (it needed the link to know the page
+    was there).
+  - Lost while it is a page of its own, said to the user before the
+    go: Ask anything and Explain (they live in the main page), the
+    connection lights and the tabs. The glossary's terms and samples
+    for it are kept for the move back.
+  - Gap of my own found on dev before any copy. Was: `explain.py`
+    loaded `updates.py` at its start, so a host without `updates.py`
+    that later got the shared `explain.py` would not have started
+    (the same kind of failure as stage's ImportError of Dec 4). Now:
+    that import is a try, its terms and samples are there only with
+    the file, and a test starts the whole app in a folder without the
+    two files (every file loaded, the main page 200, Updates 404).
+  - Gap found while taking the link out, on the page prod has now.
+    Was: with six tabs and four lights (prod's count), the slim bar
+    of a page scrolled down is two to three rows high between about
+    861 and 1,239 px (60 to 112 px instead of 48): the lights wrap.
+    Dev had three lights until today, so it was not seen. Now: the
+    rule that came with the seventh tab stays (tabs closer, lights on
+    one line, tabs slide): one row at every width measured, and the
+    page check holds it. The tabs slide from 900 px down (it was
+    860; six tabs with two counts need 805 px plus the bar's 40).
+    So `index.html` is not prod's file again, but differs from it by
+    these two rules only.
+  - Was: with the name "Updates Tracker" the page's look switch
+    dropped to a row of its own at 1,280 px. Now: the bar is two
+    rows by design, as the main page's.
+  - Proved on copies of what each host has, each also run as a real
+    app beside the dev app: stage's code (7cc755f + the 11 files of
+    Dec 4) with today's files: starts, the page and the link there,
+    a search of 12 names drawn (38 rows), the call for scripts and
+    its CSV, the old link, no script error; today's tests 520 of 523
+    (one is a file stage does not get, `agent.py`'s reworded first
+    sentence; one is the test of a host without Updates, which stage
+    is not; one passed when run alone). Prod's code (7cc755f) with
+    the login's 4 files: starts, Updates 404, no link, the lights
+    green through the token gate, Explain and an Ask anything
+    question answered through it by prod's own older `web.py`; 460 of
+    464 tests (the four expect files prod does not get). And the head
+    of git without Updates' two files: 498 of 501 (the three expect
+    the two files).
+  - Stage list (13, every file of `src` this change touches, so the
+    pull's own list is the copy list): `ai.py`, `cli.py`, `config.py`,
+    `explain.py`, `inventory.py`, `status.py`, `updates.py`,
+    `usage.py`, `verify.py`, `web.py`, `static/index.html`,
+    `static/admin.html`, `static/updates.html` (new). `cli.py`,
+    `inventory.py` and `usage.py` are in it for the name only (a help
+    text, a note, the label on Statistics).
+  - Prod, three lists, each proved on a copy of prod's code (7cc755f)
+    run as a real app (the user, Dec 7: "What if I want to bring prod
+    to the same as stage?", then "Commit push and full instructions
+    for Stage and with and without Updates Tracker on Prod"):
+    - the login only (4): `ai.py`, `config.py`, `status.py`,
+      `verify.py`. 462 of 464 tests.
+    - the same as stage, without Updates Tracker (12): those 4 and
+      `cli.py`, `explain.py`, `inventory.py`, `secureview.py`,
+      `usage.py`, `web.py`, `static/index.html`, `static/admin.html`.
+      499 of 501 tests; `/updates` and its calls 404, the main page
+      does not name it, lights green, Explain and Ask anything
+      answered through a token, the feed off with no key (503),
+      `verify --updates` says it is not on this host.
+    - with Updates Tracker (14): the 12 and `updates.py`,
+      `static/updates.html`. This is stage's own copy: 522 of 523.
+    The tests that fail on a copy expect a file that host does not
+    get (`agent.py`'s reworded first sentence; `updates.html` for the
+    colours). `secureview.py` is not in today's pull list (it came
+    with the feed, e446f17): without it the new `web.py` does not
+    start, as on stage on Dec 4. On every host the two config.yaml
+    lines go in only after `config.py` is there (an unknown key stops
+    the app), then the secret and the id in `.env`,
+    `docker compose up -d`, `verify --ai`.
+  - Not done: Explain and Ask anything on the Updates Tracker page; a count
+    of the page's visits apart from the tab's old ones (they are one
+    line on Statistics).
+
+- **GPT-5.4's token login (the user, 2026-12-06: "Prod GPT-5.4 LLM
+  (ONLY) has changed auth method, it now requires POST with client id
+  and secret to get access token, it's unclear how long the access
+  token works til expired. I need to update auth for gpt-5.4 with
+  minimal changes. Provide proposal"; the service's own example on the
+  user's photo of Dec 7, no secret on it, its address not written
+  here). Built on dev 2026-12-07 with the Updates move; not on stage
+  or prod yet.**
+  - How it works: a service with `token_url` in config.yaml gets a
+    token step inside `ai.AiClient`. Before its first call the app
+    posts a form (`grant_type=client_credentials`, the scope, the
+    client id and the client secret, both from `.env`) to that
+    address, takes `access_token` from the reply and sends it where
+    the key went. One token per service is held in memory and shared
+    by every chat, Explain, the assessment, the code chat and the
+    light. A service with no `token_url` (Nemotron) is untouched.
+  - How long a token lasts was not known, so two rules together: when
+    the reply says (`expires_in`, else the expiry inside the token) a
+    new one is asked for a minute before its end (half its life when
+    shorter); and whatever it says, a call refused with 401 or 403
+    gets a new token and one more try. Refused again with a new
+    token: the error, no loop.
+  - For the user on prod: two lines under GPT-5.4's entry in
+    config.yaml (`token_url`, `token_scope`), the entry's `.env` line
+    gets the client secret, one new `.env` line of the same name
+    ending in `_ID` gets the client id, then `docker compose up -d`.
+  - `verify --ai` has a "token" line per such service: given in how
+    many seconds, how long it lasts and what says so, or why it was
+    refused and which `.env` lines to add; never the token. The
+    Connections light says "the client id and secret" or "its own
+    token" for what failed.
+  - Measured on dev through a made-up token gate in front of dev's
+    Nemotron (`dev/sample_token.py`, dev only), tokens of 2 minutes:
+    `verify --ai` passed every check that rests on the token (token,
+    reachable, plain reply, 12 of 12 look-ups, 14 of 14 panels, long
+    pages, the assessment, 7 of 7 open questions) over 14 minutes,
+    38 tokens given and 120 calls passed, none refused; with the
+    gate not saying how long a token lasts, a run-out token was
+    refused once, a new one asked at once and the same call passed,
+    the light never red. 22 tests of its own.
+  - Said plainly, not the token and not this change: `verify --ai`'s
+    code-chat check varies on dev with dev's Nemotron, 8 of 8, 7 of 8
+    and 6 of 8 on runs of the same day, direct and through the gate
+    alike; each miss is a line range the model cites without having
+    read it, which the check marks as it should. GPT-5.4 was right
+    for 8 of 8 on the live host on Nov 23; stage's run will say.
+  - Not known until stage: how long the real tokens last (verify's
+    token line says what the reply claims); that the token goes where
+    the key went with the chat address and model unchanged is taken
+    from the user's "ONLY has changed auth method".
+  - Turned down in the proposal: a proxy container that adds the
+    token (one more thing to run on compose and on Kubernetes); a
+    token typed into `.env` by hand (it expires). An automatic switch
+    to the other service stays turned down (Nov 23).
+
+- **The UPDATES tab: built on dev 2026-12-02 (the user: "build it"),
+  pushed 5e2dbbc and on stage 2026-12-04; its `verify --updates`
+  lines not seen yet.** On stage (the user, Dec 4): the 10 files the
+  pull listed were copied and the app did not start ("ImportError:
+  cannot import name 'People' from 'uxcorrelate.secureview'": stage
+  had the `secureview.py` of before the feed, which that day's pull
+  did not list as it came with e446f17); with `secureview.py` copied
+  too: "verify --updates All checks passed, no more ImportError after
+  restart". "Passed" covers lines 1 and 4 to 6 (published with its
+  columns; the 5 PCs with the most rows found and read, the made-up
+  name said; the CSV; a wrong day refused). Lines 2 and 3 are answers,
+  not pass or fail: the change words and kinds of software as sent,
+  and whether the log has rows of kind 'OS Update'; line 4 also says
+  how many reads the 6 names took (1 = Aternity took the names joined
+  by "or"). Asked for as a photo. Next: the tab looked at on stage
+  with real PC names, then prod. A seventh tab, the Software tab untouched: paste
   PC names, pick a day, and the software changes Aternity logged on
   them since then come as a time line, the newest day first; chips by
   kind, "Only this PC / program", Export CSV, and a call for scripts,
@@ -61,7 +247,11 @@ data, then its daily data with the people and desktops. See
 
 - **SecureView's feed for another platform: built on dev
   2026-11-25 (the user: "ONLY NEW DEVICE(S) RETURN(S) each call",
-  "on demand, build it"); stage copy next.** `GET
+  "on demand, build it"); its 6 files reached stage with the
+  UPDATES copy, 2026-12-04; off there until its key is set.** The
+  feed answers 503 on stage until `SECUREVIEW_KEY` is a line in
+  `.env` and `docker compose up -d` is run (a restart does not read
+  `.env`); then `verify --feed`. `GET
   /api/MSS/secureview/new?after=N` gives the devices heard for the
   first time that day since the caller's last call, each once
   (new again after midnight), flat: device, day, first heard,

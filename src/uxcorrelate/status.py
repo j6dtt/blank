@@ -88,7 +88,7 @@ def check_ai(cfg, used: bool, env=None, transport=None) -> dict:
     listed: list[str] | None = None
     try:
         client = AiClient(replace(cfg, timeout=CHECK_TIMEOUT_S), env.get(cfg.key_env, "") if cfg.key_env else "",
-                          transport=transport)
+                          transport=transport, env=env)  # with token_url: the token held, a new one when it ended
         client.http.retries = 0
         started = time.monotonic()
         try:
@@ -98,7 +98,9 @@ def check_ai(cfg, used: bool, env=None, transport=None) -> dict:
                 raise
         took = time.monotonic() - started
     except Exception as exc:
-        return _item(name, "model", DOWN, _failed(exc, "the key"), **more)
+        no_token = str(getattr(exc, "reason", "")).startswith("no access token")  # the token address said no
+        return _item(name, "model", DOWN, _failed(exc, "the key" if not getattr(cfg, "token_url", "") else
+                                                  "the client id and secret" if no_token else "its own token"), **more)
     if listed is None:
         return _item(name, "model", OK, f"Answered in {took:.1f} s (it has no model list to look {cfg.model} up in).",
                      **more)

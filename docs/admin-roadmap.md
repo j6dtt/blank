@@ -353,6 +353,22 @@ A search refused before Aternity is asked (no name, a wrong day) is not
 counted. The load panel names the calls "Updates tab" and "Updates call
 (REST)".
 
+Since 2026-12-07 it is named "Updates Tracker" (the user: "Change
+Updates to Updates Tracker"), experimental and on a page of its own
+with no link on the main page (docs/roadmap.md, "Updates Tracker").
+The admin page shows these lines and the "Updates Tracker reads" figure
+only on a host that has the page: the usage reply says `updates_in`
+(`web.py`), the page reads it as `upIn`; a host whose `web.py` does not
+say it yet shows them as before. The heading is "Updates Tracker:
+software changes on a list of PCs", the line reads "The page:" where it
+read "The tab:", a person's row says "N Updates Tracker reads", and the
+load panel names its calls "Updates Tracker" and "Updates Tracker call
+(REST)". The page's visits are counted under the tab's old key
+("updates"), shown as "Updates Tracker", so a day's line does not split
+in two. No link to the page from the admin page either (not asked
+for). When it moves back into the main page as a tab, nothing here
+needs to change.
+
 ## Later (ideas)
 
 - **Data freshness**: how late Aternity sends rows, per hour

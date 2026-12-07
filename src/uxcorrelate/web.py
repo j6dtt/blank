@@ -42,6 +42,7 @@ from .usage import Usage, addr_of
 
 STATIC = Path(__file__).parent / "static"
 BRAND = "J6 Preservation Society"  # index.html's <title>; config.yaml's title goes after it
+UPDATES_NAME = "Updates Tracker"  # updates.html's <title>, its log lines (the page cuts this name off a line it shows) and its name on the Load panel
 KEEP_DONE_MIN = 10  # a finished job is kept this long for its tab (it asks every second); a running one always
 _clock = time.monotonic  # the jobs' clock (a test moves it)
 NETIM_REFRESH_S = 3600  # rebuild the NetIM device/interface index this often
@@ -60,7 +61,7 @@ FEED_LOCK_MIN = 15  # ... for this long
 PURPOSES = (("/api/software", "Software tab"), ("/api/inventory", "Inventory tab"), ("/api/explain", "Explain"),
             ("/api/care", "Care list (page)"),
             ("/api/today", "Today tab"), ("/api/investigate", "investigations"), ("/api/names", "name boxes"),
-            ("/api/updates", "Updates tab"), ("/api/MSS/updates", "Updates call (REST)"),
+            ("/api/updates", "Updates Tracker"), ("/api/MSS/updates", "Updates Tracker call (REST)"),
             ("/admin/api", "admin page"))
 log = logging.getLogger("uxcorrelate")
 
@@ -109,7 +110,7 @@ class ExplainBody(BaseModel):
 
 
 class UpdatesBody(BaseModel):
-    """A search of the UPDATES tab, or of its call for scripts: the PC names and the day to start from."""
+    """A search of Updates Tracker, or of its call for scripts: the PC names and the day to start from."""
     pcs: list[str] | str = ""  # a list, or one text with the names (commas, new lines)
     since: str = ""  # YYYY-MM-DD, a day in the page's time zone
     days: int | None = None  # instead of since: this many days back
@@ -568,11 +569,31 @@ def create_app(config_path: str | None = None) -> FastAPI:
         from .software import pc_list
         return software_read(f"{pc}'s installed software", lambda c: pc_list(c, pc, software.local))
 
-    # -- UPDATES: the software changes Aternity logged on the PCs named, since a day (updates.py) ----
-    updates_lock = threading.Lock()  # one read of the change log at a time, the tab's or the call's
+    # -- UPDATES TRACKER: the software changes Aternity logged on the PCs named, since a day (updates.py).
+    # Experimental, on a page of its own (static/updates.html at /updates; the user, Dec 7 2026: "Let's move Updates
+    # tab to its own HTML page", "still under experimental ... Once completed, it's moved to main", then "No link on
+    # main to Updates" and "Change Updates to Updates Tracker"; held on prod). It is on a host only when its two own
+    # files are, so every other file is the same on a host with it and one without. The main page has no link to
+    # it and knows nothing of it: it is opened by its address. ----
+    updates_lock = threading.Lock()  # one read of the change log at a time, the page's or the call's
+
+    def updates_in() -> bool:
+        """Updates Tracker is on this host: updates.py and static/updates.html are both there. Looked at each
+        time, so copying the two files in (or taking them out) needs no change to any other file."""
+        return (STATIC / "updates.html").is_file() and (STATIC.parent / "updates.py").is_file()
+
+    def updates_on() -> None:
+        """Without the two files the page and its calls answer as an address that does not exist."""
+        if not updates_in():
+            raise HTTPException(404, "Not Found")
+
+    @app.get("/updates")
+    def updates_page():
+        updates_on()
+        return HTMLResponse(titled("updates.html", UPDATES_NAME), headers={"Cache-Control": "no-cache"})
 
     def updates_read(body: UpdatesBody, addr: str | None, by: str) -> dict:
-        """One read for the tab ("page") or the call ("call"). What is wrong with the search is a
+        """One read for the page ("page") or the call ("call"). What is wrong with the search is a
         400 in words; Aternity not answering a 502; a read already running a 429."""
         from . import updates
         now = datetime.now(timezone.utc)
@@ -595,7 +616,7 @@ def create_app(config_path: str | None = None) -> FastAPI:
         try:
             got = updates.read(client, load_settings(config_path).aternity, pcs, day, inventory.zone, now,
                                pc_of=inventory.pc, listed=inventory.as_of is not None and not inventory.partial,
-                               schema=inventory.schema(client, now), say=lambda text: log.info("Updates: %s", text))
+                               schema=inventory.schema(client, now), say=lambda text: log.info(UPDATES_NAME + ": %s", text))
         except (ValueError, ApiError) as exc:
             usage.run(what, addr, s=round(time.monotonic() - began, 1), ok=False, pcs=len(pcs))
             if isinstance(exc, ApiError):
@@ -605,9 +626,9 @@ def create_app(config_path: str | None = None) -> FastAPI:
             updates_lock.release()
         n = got["counts"]
         usage.run(what, addr, s=got["took"], ok=True, pcs=len(pcs), changes=n["changes"])
-        log.info("Updates: %s on %d of %s since %s, for %s from %s (%s of Aternity, %.1f s%s)",
+        log.info(UPDATES_NAME + ": %s on %d of %s since %s, for %s from %s (%s of Aternity, %.1f s%s)",
                  plural(n["changes"], "change"), n["pcs"], plural(got["pcs_given"], "PC"), got["since"],
-                 "the tab" if by == "page" else "a script's call", addr or "an unknown address",
+                 "the page" if by == "page" else "a script's call", addr or "an unknown address",
                  plural(got["reads"], "read"), got["took"],
                  f"; the change log of {plural(len(got['unread']), 'PC')} could not be read" if got["unread"] else "")
         return got
@@ -615,16 +636,19 @@ def create_app(config_path: str | None = None) -> FastAPI:
     @app.get("/api/updates")
     def updates_limits():
         """What a search may ask for at most (the page says it, and sets its day box by it)."""
+        updates_on()
         from . import updates
         return {"pcs": updates.MAX_PCS, "days": updates.MAX_DAYS}
 
     @app.post("/api/updates")
     def updates_job(body: UpdatesBody, request: Request):
-        """The tab's search, as a job (/api/jobs/{id}): the page shows the read's progress."""
+        """The page's search, as a job (/api/jobs/{id}): the page shows the read's progress."""
+        updates_on()
         addr = addr_of(request)
-        return start(lambda b: updates_read(b, addr, "page"), body, "A read of the software changes", "Updates tab")
+        return start(lambda b: updates_read(b, addr, "page"), body, "A read of the software changes", UPDATES_NAME)
 
     def updates_reply(body: UpdatesBody, request: Request):
+        updates_on()
         got = updates_read(body, addr_of(request), "call")
         if body.format.strip().lower() == "csv":
             from .updates import csv_text
@@ -637,8 +661,9 @@ def create_app(config_path: str | None = None) -> FastAPI:
     @app.get("/api/MSS/updates")
     def updates_call(request: Request, pcs: str = "", since: str = "", days: str = "", format: str = ""):
         """For a script: the changes on the PCs named (pcs=A,B,C) since a day (since=YYYY-MM-DD, or
-        days=7), as the tab shows them; format=csv for a CSV file. No key: it gives what the page
+        days=7), as the page shows them; format=csv for a CSV file. No key: it gives what the page
         gives, and the page has no login."""
+        updates_on()
         try:
             n = int(days) if days.strip() else None
         except ValueError:
@@ -926,6 +951,19 @@ def create_app(config_path: str | None = None) -> FastAPI:
         return (text.replace(f"<title>{BRAND}</title>", f"<title>{BRAND} | {t}</title>", 1)
                 .replace("<!--title-->", f"<i></i><h1>{t}</h1>", 1))
 
+    def titled(file: str, name: str) -> str:
+        """A page of its own (its <title> is `name`) with config.yaml's title after the brand."""
+        text = (STATIC / file).read_text(encoding="utf-8")
+        try:
+            title = load_settings(config_path).title
+        except Exception:
+            title = ""
+        if not title:
+            return text
+        t = html.escape(title)
+        return (text.replace(f"<title>{name}</title>", f"<title>{name} | {t}</title>", 1)
+                .replace("<!--title-->", f"<i></i><h1>{t}</h1>", 1))
+
     @app.get("/api/health")
     def health():
         """Kubernetes' checks that the app answers (k8s/uxcorrelate.yaml): no config read, no Riverbed call,
@@ -1161,7 +1199,8 @@ def create_app(config_path: str | None = None) -> FastAPI:
             raise HTTPException(401, "Log in first.")
         if day and not (len(day) == 10 and day[4] == "-" and day[7] == "-" and day.replace("-", "").isdigit()):
             raise HTTPException(400, "day must be YYYY-MM-DD")
-        return usage.view(datetime.now(timezone.utc), day or None)
+        # updates_in: the page shows its Updates Tracker lines only on a host that has Updates Tracker
+        return {**usage.view(datetime.now(timezone.utc), day or None), "updates_in": updates_in()}
 
     @app.post("/admin/api/ad")
     def admin_ad(body: AdBody, request: Request):

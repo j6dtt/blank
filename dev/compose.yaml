@@ -51,6 +51,32 @@ services:
     networks: [app]
     restart: unless-stopped
 
+  # A made-up token gate (dev/sample_token.py says what it does): the AI service dev already has, behind
+  # a login that gives no fixed key but a token that ends after 2 minutes, as GPT-5.4 on the live host.
+  # The app's config.yaml: a second ai.services entry with base_url http://sample-token:8001/v1,
+  # token_url http://sample-token:8001/oauth2/token, token_scope sample.models.use,
+  # key_env AI_KEY_GATE; its .env: AI_KEY_GATE (the client secret) and AI_KEY_GATE_ID (the client id).
+  sample-token:
+    image: *image
+    container_name: sample-token
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    user: "1000:1000"
+    env_file: ../.env        # the real service's key and the gate's client id and secret
+    environment:
+      GATE_SERVICE: "Nemotron"     # the ai.services entry it stands in front of
+      GATE_KEY_ENV: "AI_KEY_GATE"  # the .env line of its client secret (the id: that name + _ID)
+      GATE_LIFE_S: "120"           # a token's life in seconds
+      GATE_SAYS: "yes"             # "no": the reply does not say how long a token lasts
+    entrypoint: ["python", "/repo/dev/sample_token.py"]
+    volumes:
+      - ..:/repo:ro          # this file's script, and config.yaml for the real service's address
+    networks: [app]
+    restart: unless-stopped
+
 networks:
   app:
     name: *network

@@ -110,7 +110,7 @@ SOFTWARE_OS_UPDATE = "OS Update"
 # The change log's own column for the kind of software (Riverbed's $metadata; the same values as
 # INSTALLED_SOFTWARE's, not seen on a live change log yet: `verify --updates` says). It is not in
 # fields["software_changes"]: every investigation asks for all of those, and a column a host
-# does not publish is refused whole. The UPDATES tab asks for it only when $metadata lists it.
+# does not publish is refused whole. Updates Tracker asks for it only when $metadata lists it.
 SOFTWARE_CHANGE_TYPE = "INSTALLED_SW_TYPE"
 # When Aternity last heard from each PC and its agent's status (DEVICE_INVENTORY; names from
 # Riverbed's $metadata), read only by `verify --inventory` so far: does the list keep PCs that
@@ -418,6 +418,12 @@ class AiService:
     model: str = ""      # the model's name on that service
     key_env: str = "AI_API_KEY"  # the .env line that holds its key (the key itself never goes in config.yaml)
     login: str = ""      # "bearer" or "api-key"; empty: verify finds which one the service takes
+    # A service that gives no fixed key but an access token (OAuth2 client credentials; GPT-5.4 on prod,
+    # Dec 2026): the address the token is asked for at. Then key_env holds the client secret and the
+    # client id is its own .env line (token_id_env; empty: key_env + "_ID"). Empty: a fixed key, as before.
+    token_url: str = ""
+    token_scope: str = ""    # the scope the token is asked for, when the service wants one
+    token_id_env: str = ""   # the .env line that holds the client id; empty: the name in key_env + "_ID"
     chat_path: str = "/chat/completions"
     models_path: str = "/models"
     query: dict[str, str] = field(default_factory=dict)  # extra URL values, e.g. an api-version

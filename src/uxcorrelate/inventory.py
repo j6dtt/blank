@@ -618,7 +618,7 @@ class Inventory:
                     "rows": [self._brief(pc, what) for pc, what in j["pcs"][:PCS_SHOWN]]}
 
     def pc(self, name: str) -> dict | None:
-        """One PC of the device list by its name in any capitals (the UPDATES tab's look-up):
+        """One PC of the device list by its name in any capitals (Updates Tracker's look-up):
         Aternity's spelling, when it last heard from the PC, and whether it is a virtual desktop
         (None: Aternity gives no kind of device). None: not in the list as last read."""
         with self.lock:

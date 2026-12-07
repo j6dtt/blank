@@ -245,7 +245,7 @@ def test_the_csv_has_the_columns_named_and_no_cell_a_spreadsheet_would_run():
     assert got["csv"] == list(updates.CSV_COLUMNS) and set(updates.CSV_COLUMNS) <= set(got["changes"][0])
 
 
-# -- the web app: the tab's job, the call for scripts, the CSV, the counts ----------------------------
+# -- the web app: the page's job, the call for scripts, the CSV, the counts ---------------------------
 def ago(**kw) -> str:
     return (datetime.now(timezone.utc) - timedelta(**kw)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -316,7 +316,7 @@ def test_aternity_not_set_is_said_not_given_as_no_change():
     assert r.status_code == 503 and "Aternity is not set" in r.json()["detail"]
 
 
-def test_the_tab_runs_its_search_as_a_job_with_its_progress(monkeypatch):
+def test_the_page_runs_its_search_as_a_job_with_its_progress(monkeypatch):
     app, api = app_with(Log(recent()), monkeypatch)
     job_id = api.post("/api/updates", json={"pcs": "PC-A, VD-B", "since": (datetime.now(timezone.utc)
                                                                              - timedelta(days=7)).strftime("%Y-%m-%d")}).json()["id"]
@@ -326,7 +326,8 @@ def test_the_tab_runs_its_search_as_a_job_with_its_progress(monkeypatch):
             break
         time.sleep(0.02)
     assert job["error"] is None and job["result"]["counts"]["changes"] == 3
-    assert any("Updates: reading Aternity's change log for 2 PCs since" in line for line in job["lines"])
+    # the line the page shows while it reads: the name it cuts off is web.UPDATES_NAME, after the 9 characters of the time
+    assert any(line[9:].startswith(web.UPDATES_NAME + ": reading Aternity's change log for 2 PCs since") for line in job["lines"])
     assert app.state.usage.view(datetime.now(timezone.utc))["updates"]["page"]["n"] == 1
     # a search with nothing to search for ends the job with the reason
     bad = api.post("/api/updates", json={"pcs": "", "since": "2026-01-01"}).json()["id"]
@@ -353,14 +354,135 @@ def test_one_read_at_a_time_and_the_next_is_told_to_try_again(monkeypatch):
     assert first["r"].status_code == 200 and first["r"].json()["counts"]["changes"] == 2
 
 
-def test_the_page_has_the_tab_its_link_its_explain_and_one_csv_rule():
-    page = (Path(__file__).parents[1] / "src" / "uxcorrelate" / "static" / "index.html").read_text()
-    assert '<button id="tabUp">Updates</button></nav>' in page and 'up: "updates" }' in page
-    assert '["upBox", "updates"]' in page and 'up: "upBox" }' in page  # Explain on its panels; Ask anything reads it
+def test_updates_tracker_is_a_page_of_its_own_with_one_csv_rule_and_the_main_page_has_no_tab_and_no_link():
+    """Experimental, held on the live host (the user, Dec 7 2026: "Let's move Updates tab to its own HTML
+    page", "still under experimental ... Once completed, it's moved to main", then "No link on main to
+    Updates" and "Change Updates to Updates Tracker")."""
+    static = Path(__file__).parents[1] / "src" / "uxcorrelate" / "static"
+    page = (static / "updates.html").read_text()
+    assert '<div id="upBox">' in page and "<title>Updates Tracker</title>" in page and "<!--title-->" in page
+    assert web.UPDATES_NAME == "Updates Tracker" and '<span class="tag">Updates Tracker</span>' in page
+    # the page cuts the name off a log line it shows while reading: the two must be the same words
+    assert f'.replace(/^{web.UPDATES_NAME}: /, "")' in page
+    assert 'class="tag exp"' in page and "still being developed" in page and "moves into the main page as a tab" in page
+    assert '<a class="back" href="./">' in page  # the way back, relative: it works behind any address
     assert "UP.j.csv" in page and "upCell" in page  # the CSV by the server's columns, with the same guard
     assert "/^[=+\\-@]/" in page and updates.CSV_RISKY == ("=", "+", "-", "@")
-    assert "api/MSS/updates" in page and 'fetch("api/updates"' in page
-    assert "confirm(" not in page.split("// ---- UPDATES:")[1].split("// Software, Investigate and Start-ups")[0]
+    assert "api/MSS/updates" in page and 'fetch("api/updates"' in page and 'fetch("api/seen"' in page
+    assert not re.search(r"\b(confirm|alert|prompt)\(", page)  # every notice is an in-page dialog
+    assert "this tab" not in page
+    main = (static / "index.html").read_text()
+    assert not re.search(r"\b(tabUp|upBox|openUp|UP\.j|upRow)\b", main) and 'up: "updates"' not in main  # (rollupBox is not it)
+    # no link on the main page, and nothing in it that knows of the page (its own "updates" are the Software tab's)
+    assert not re.search(r"<!--updates-->|upLink|navOut|toUpdates|Updates Tracker|href=\"/?updates\"|#updates", main)
+    assert "<a " not in main[main.index("<nav>"):main.index("</nav>")]
+
+
+def without(tmp_path, monkeypatch, *files):
+    """The app's pages copied to a folder of their own, with only these of Updates' two files."""
+    real = Path(web.__file__).parent
+    (tmp_path / "static").mkdir()
+    for name in ("index.html", "admin.html"):
+        (tmp_path / "static" / name).write_text((real / "static" / name).read_text())
+    for name in files:
+        (tmp_path / name).write_text((real / name).read_text())
+    monkeypatch.setattr(web, "STATIC", tmp_path / "static")
+
+
+def test_updates_is_on_a_host_only_when_its_two_files_are(monkeypatch, tmp_path):
+    def titled(path=None):
+        s = Settings()
+        s.title = "Sample <Site>"
+        return s
+
+    monkeypatch.setattr(web, "load_settings", titled)
+    api = TestClient(web.create_app())
+    r = api.get("/updates")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+    assert "<title>Updates Tracker | Sample &lt;Site&gt;</title>" in r.text and "<i></i><h1>Sample &lt;Site&gt;</h1>" in r.text
+    main = api.get("/").text
+    assert not re.search(r"upLink|navOut|Updates Tracker|href=\"/?updates\"", main)  # installed: still no link on the main page
+    assert api.get("/api/updates").json() == {"pcs": updates.MAX_PCS, "days": updates.MAX_DAYS}
+    # a host that has neither file (the live host while Updates is held there), then each one alone
+    for files in ((), ("updates.py",), ("static/updates.html",)):
+        folder = tmp_path / ("with-" + "-".join(f.split("/")[-1] for f in files) if files else "with-none")
+        folder.mkdir()
+        without(folder, monkeypatch, *files)
+        api = TestClient(web.create_app())
+        main = api.get("/")
+        assert main.status_code == 200 and "Updates Tracker" not in main.text, files
+        for call in (api.get("/updates"), api.get("/api/updates"), api.get("/api/MSS/updates", params={"pcs": "PC-A", "days": 7}),
+                     api.post("/api/updates", json={"pcs": "PC-A", "days": 7}), api.post("/api/MSS/updates", json={"pcs": ["PC-A"], "days": 7})):
+            assert call.status_code == 404 and call.json() == {"detail": "Not Found"}, files
+    # both copied in: there at once, with no other file changed
+    folder = tmp_path / "with-both"
+    folder.mkdir()
+    without(folder, monkeypatch, "updates.py", "static/updates.html")
+    api = TestClient(web.create_app())
+    assert api.get("/updates").status_code == 200 and "Updates Tracker" not in api.get("/").text
+    assert api.get("/api/updates").status_code == 200
+
+
+def test_the_whole_app_loads_and_starts_on_a_host_without_the_two_files(tmp_path):
+    """The live host while Updates is held there: every other file as it is, updates.py and its page not
+    copied. A file that loaded updates.py at its start would stop the app there (explain.py did; stage's
+    ImportError of Dec 4 2026 was the same kind of gap), so this starts the real code in a folder without them."""
+    import shutil
+    import subprocess
+    import sys
+
+    real = Path(web.__file__).parent
+    shutil.copytree(real, tmp_path / "uxcorrelate", ignore=shutil.ignore_patterns("updates.py", "updates.html", "__pycache__"))
+    assert not (tmp_path / "uxcorrelate" / "updates.py").exists() and not (tmp_path / "uxcorrelate" / "static" / "updates.html").exists()
+    code = """
+import importlib, pkgutil, uxcorrelate
+names = sorted(m.name for m in pkgutil.iter_modules(uxcorrelate.__path__))
+assert "updates" not in names and "web" in names and "explain" in names, names
+for name in names:
+    importlib.import_module("uxcorrelate." + name)
+from fastapi.testclient import TestClient
+from uxcorrelate import cli, explain, verify, web
+assert "updates" not in explain.TABS and "updates" not in explain.GLOSSARY and set(explain.GLOSSARY) == set(explain.TABS)
+assert all(len([s for s in explain.SAMPLES if s[0] == tab]) == 2 for tab in explain.TABS) and len(explain.SAMPLES) == 2 * len(explain.TABS)
+api = TestClient(web.create_app())
+main = api.get("/")
+assert main.status_code == 200 and "Updates Tracker" not in main.text
+assert [api.get(u).status_code for u in ("/updates", "/api/updates", "/api/MSS/updates?pcs=A&days=7")] == [404, 404, 404]
+assert api.get("/api/health").status_code == 200
+print("started without Updates:", len(names), "files loaded")
+"""
+    env = {k: v for k, v in __import__("os").environ.items() if k not in ("UXCORRELATE_DATA", "UXCORRELATE_CONFIG")}
+    env["PYTHONPATH"] = str(tmp_path) + ":" + ":".join(p for p in sys.path if p and "uxcorrelate" not in p and not p.endswith("/src"))
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=tmp_path, env=env, timeout=120)
+    assert done.returncode == 0 and "started without Updates:" in done.stdout, done.stderr[-1500:]
+
+
+def test_the_admin_page_is_told_whether_updates_is_on_the_host(monkeypatch, tmp_path):
+    monkeypatch.setenv(web.ADMIN_ENV, "s3cret-test")
+    monkeypatch.delenv("UXCORRELATE_DATA", raising=False)
+    api = TestClient(web.create_app(), base_url="https://testserver")
+    assert api.post("/admin/api/login", json={"password": "s3cret-test"}).status_code == 200
+    assert api.get("/admin/api/usage").json()["updates_in"] is True
+    without(tmp_path, monkeypatch)
+    api = TestClient(web.create_app(), base_url="https://testserver")
+    assert api.post("/admin/api/login", json={"password": "s3cret-test"}).status_code == 200
+    v = api.get("/admin/api/usage").json()
+    assert v["updates_in"] is False and v["updates"]["page"]["n"] == 0  # the counts stay in the reply, the page leaves them out
+    admin = (Path(web.__file__).parent / "static" / "admin.html").read_text()
+    assert "j.updates_in !== false" in admin and admin.count("upIn ?") == 1 and "if (upIn) s +=" in admin
+
+
+def test_verify_updates_says_when_the_page_is_not_on_the_host(tmp_path):
+    class Never:
+        def __getattr__(self, name):
+            raise AssertionError("Aternity must not be asked when Updates is not on the host")
+
+    checks = verify_updates(Settings(), Never(), here=tmp_path)
+    assert len(checks) == 1 and checks[0].ok is None and "not on this host" in checks[0].message
+    assert "updates.py" in checks[0].message and "static/updates.html" in checks[0].message and "are not here" in checks[0].message
+    (tmp_path / "updates.py").write_text("")
+    one = verify_updates(Settings(), Never(), here=tmp_path)[0]
+    assert "static/updates.html is not here" in one.message and "updates.py and" not in one.message
 
 
 def test_verify_updates_asks_aternity_then_the_running_app_and_prints_no_pc_name(monkeypatch):

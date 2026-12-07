@@ -1,9 +1,16 @@
-"""The UPDATES tab, seventh, is the list of software changes Aternity logged on the PCs someone
-names since a day they pick, newest first (`/api/updates`, `#updates`; the user, Dec 2 2026: "How
-do we find new updates applied to a specific targetted PCs?", "This will be all software updates
-not just Windows updates", "Need proposals of software/updates/patches changes since [date] for a
-list of specific desktop", then the pick of a time line day by day with the names pasted each
-time, "add export to csv and rest API to extract data", "build it").
+"""Updates Tracker is the list of software changes Aternity logged on the PCs someone names since
+a day they pick, newest first (`/updates`, `/api/updates`; the user, Dec 2 2026: "How do we find
+new updates applied to a specific targetted PCs?", "This will be all software updates not just
+Windows updates", "Need proposals of software/updates/patches changes since [date] for a list of
+specific desktop", then the pick of a time line day by day with the names pasted each time, "add
+export to csv and rest API to extract data", "build it").
+
+Experimental, and a page of its own (`static/updates.html`): it was the main page's seventh tab
+from Dec 2 to Dec 7 2026, when the user held it back from the live host ("Let's move Updates tab
+to its own HTML page", "Updates is still under experimental and continue development. Once
+completed, it's moved to main", then "No link on main to Updates" and "Change Updates to Updates
+Tracker"). It is on a host only when this file and that page are both there (`web.py`,
+`updates_in`); without them its addresses answer 404. The main page has no link to it on any host.
 
 One reader, `read`, answers the page (a job), its CSV and the call for scripts
 (`GET` / `POST /api/MSS/updates`, no key: it gives what the page gives, and the page has no

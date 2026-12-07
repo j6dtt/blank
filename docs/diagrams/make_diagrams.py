@@ -762,16 +762,18 @@ def inventory():
 
 # ------------------------------------------------------------------------------------ 09 Updates
 def updates():
-    drawing("09-updates-tab-logic", "Updates tab: every rule behind it",
+    drawing("09-updates-tab-logic", "Updates Tracker (experimental): every rule behind it",
             "The software changes Aternity logged on the PCs someone names, since a day they pick, as a time line. Read "
             "top to bottom.", [
         ("1. When", "Only at a click or a call", "when", [[
-            item("A search", "\"Show changes\" on the tab, or a script's call of /api/MSS/updates. No background "
+            item("A search", "\"Show changes\" on the page, or a script's call of /api/MSS/updates. No background "
                  "reader: Aternity is read then, and only for the PCs named."),
             item("Nothing is kept", "No list of PCs and no result: the names are pasted each time. On disk only the "
                  "admin page's count of reads and calls."),
             item("One at a time", f"A second search waits {U.BUSY_WAIT_S} seconds for the one before it, then is told "
                  "to try again."),
+            item("Only where it is installed", "On a host only when its two own files are there. Without them the "
+                 "page and its calls answer as an address that does not exist."),
         ]]),
         ("2. Read", "From Aternity only", "source", [[
             item("The device list", "The one the Inventory tab holds, no extra read: Aternity's own spelling of each "
@@ -779,7 +781,7 @@ def updates():
             item("The change log", f"For the PCs named, {U.BATCH} PCs a read with their names joined by \"or\", "
                  f"from {U.BEFORE_DAYS} days before the day (only to pair rows) to now."),
             item("The kind of software", "The change log's own column for it, asked for only when Aternity's list of "
-                 "columns has it. Without it a Windows update is not told apart from a program, and the tab says so."),
+                 "columns has it. Without it a Windows update is not told apart from a program, and the page says so."),
         ]]),
         ("3. Worked out", "The rules of an investigation's \"What changed\"", "step", [[
             item("One update", f"A removal and an install of one program within {cause.SOFTWARE_UPDATE_GAP_MIN} minutes "
@@ -795,7 +797,7 @@ def updates():
             item("Never \"no change\" of a failed read", "A PC whose change log could not be read, or whose reply "
                  "was cut short, is listed as \"could not be read\"."),
             item("Never \"not found\" on a guess", "A name is not found only when it is in neither the device list "
-                 "nor the change log. While the device list is not read yet, the tab says it cannot tell."),
+                 "nor the change log. While the device list is not read yet, the page says it cannot tell."),
             item("Several PCs refused", "Aternity refusing a read of several PCs: each PC alone; a second time: one "
                  f"PC a read from there on. {U.FAILS_STOP} PCs in a row that fail end the read: the rest is not read."),
             item("The limits", f"At most {U.MAX_PCS} PCs and {U.MAX_DAYS} days back. What is wrong with a search is "
@@ -818,10 +820,11 @@ def updates():
                  "spreadsheet would run as a formula gets a ' before it."),
             item("REST API", "The address a script calls for the same search: GET /api/MSS/updates with since (or "
                  "days) and pcs; format=csv for a file; POST for a long list. No key: the page has no login."),
-            item("Explain · link", "\"Explain\" on each panel, with the tab's own meanings. #updates opens this "
-                 "tab."),
+            item("Its own page", "/updates, opened by its address: the main page has no link to it. No tabs, "
+                 "lights, Explain or Ask anything while it is a page of its own."),
         ]]),
-    ], foot="verify --updates says what a host's change log holds, and whether it carries Windows updates.")
+    ], foot="Experimental: still being developed, on a page of its own; when it is finished it moves into the main page "
+            "as a tab. verify --updates says what a host's change log holds, and whether it carries Windows updates.")
 
 
 # ------------------------------------------------------------------------------------ 08 What every tab shares
@@ -872,6 +875,9 @@ def every_tab():
                  "cut short says its counts are partial."),
             item("No AI service", "Explain shows our own written meanings. The lights prove connection and "
                  "login, not the quality of a model's answers."),
+            item("A service that wants a token", "The app asks its token address with a client id and secret, sends "
+                 "the token with each call, renews it a minute before its end, and at once when the service refuses "
+                 "it. Never logged or shown."),
             item("No login on the main page", "So Ask anything never asks Active Directory: on the main page only "
                  "the Care list does, for its own users."),
         ]]),

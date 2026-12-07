@@ -21,11 +21,20 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import after_start, care, impact, inventory, logons, normal, software, today, updates
+from . import after_start, care, impact, inventory, logons, normal, software, today
 from .assess import HOURS, ISOLATED, MIN_ACTIONS, MIN_STARTS, VERDICT_PCS, WIDESPREAD
 from .chat import RATIO, allowed, clean, numbers
-from .cause import DISK_BACK
-from .config import TILE_SEVERITIES, TOP_STATUS
+from .cause import DISK_BACK, REMOVED_TOGETHER
+from .config import SOFTWARE_OS_UPDATE, SOFTWARE_UPDATE_GAP_MIN, TILE_SEVERITIES, TOP_STATUS
+
+# Updates Tracker is experimental, on a page of its own, and on a host only with its own two files
+# (web.py, updates_in). A host without updates.py (the live host while it is held there) must still load
+# this file, so it is not imported with the others: its terms and samples below are there only with it.
+# They are kept for the day it moves into the main page as a tab (its own page has no Explain).
+try:
+    from . import updates
+except ImportError:
+    updates = None
 
 SENTENCES = (2, 5)
 _SEV = " or ".join(TILE_SEVERITIES)
@@ -342,8 +351,15 @@ GLOSSARY: dict[str, dict[str, str]] = {
         "Find a PC": "By PC name, the last person on it, or its serial number, from the latest read. The card "
                      "shows what Aternity's device list holds for the PC, as Aternity sends it.",
     },
-    "updates": {
-        "Updates tab": f"The software changes Aternity logged on the PCs you name, since the day you pick, read "
+}
+
+TABS = {"today": "Today", "care": "Care list", "investigate": "Investigate", "startups": "Start-ups",
+        "software": "Software", "inventory": "Inventory"}
+
+if updates:  # only on a host that has Updates Tracker (see the import above)
+    TABS["updates"] = "Updates Tracker"
+    GLOSSARY["updates"] = {
+        "Updates Tracker": f"The software changes Aternity logged on the PCs you name, since the day you pick, read "
                        f"from Aternity's change log when you press Show changes. At most {updates.MAX_PCS} PCs and "
                        f"{updates.MAX_DAYS} days back. Nothing is kept: the names are pasted each time.",
         "names given": "The PC names pasted, each counted once. Found: in Aternity's device list, as the Inventory "
@@ -355,24 +371,20 @@ GLOSSARY: dict[str, dict[str, str]] = {
         "changes logged": "The rows of the time line: updates, Windows updates, installs and removals, each "
                           "counted once.",
         "Updated": f"The program's version changed: Aternity logged it as updated, or as a removal and an install "
-                   f"of the same program within {updates.SOFTWARE_UPDATE_GAP_MIN} minutes, which is one update "
+                   f"of the same program within {SOFTWARE_UPDATE_GAP_MIN} minutes, which is one update "
                    "(the version before, then the new one).",
         "Installed": "Aternity logged the program as installed, with no removal of it just before.",
         "Removed": "Aternity logged the program as uninstalled, with no install of it just after.",
-        "Windows update": f"A row whose kind of software, as Aternity sends it, is '{updates.SOFTWARE_OS_UPDATE}'. "
+        "Windows update": f"A row whose kind of software, as Aternity sends it, is '{SOFTWARE_OS_UPDATE}'. "
                           "It has no version.",
         "Left out": f"Rows not counted as changes, as in an investigation's \"What changed\": a program removed "
                     f"and put back at the same version, a program that comes and goes in Aternity's log, and "
-                    f"{updates.REMOVED_TOGETHER} or more removals in one minute with no install (one row).",
+                    f"{REMOVED_TOGETHER} or more removals in one minute with no install (one row).",
         "their image": "A virtual desktop gets its updates with its image, all in one minute. Aternity's log "
                        "time runs late there, usually by under a day.",
         "Export CSV": "A CSV file of the rows shown, with the chips and the two boxes applied.",
         "REST API": "The address a script calls for the same changes as this tab shows, as JSON or as a CSV file.",
-    },
-}
-
-TABS = {"today": "Today", "care": "Care list", "investigate": "Investigate", "startups": "Start-ups",
-        "software": "Software", "inventory": "Inventory", "updates": "Updates"}
+    }
 
 SYSTEM = (f"You explain one panel of a web page to IT staff in plain English. The page shows the experience of "
           f"the company's PC users, from Riverbed Aternity. You are given the panel's lines exactly as the page "
@@ -636,6 +648,7 @@ SAMPLES = (
         "No date from Aternity 200 · 7.7%",
         "A PC with no date is not gone: Aternity just gives no time for it.",
     ], "Are the 200 PCs with no date gone?", ("not gone", "does not mean", "no time", "not")),
+    # the two of Updates Tracker: left out below on a host without it
     ("updates", "Software changes on your PCs", [
         "40 names given | 37 found in Aternity · 3 not found",
         "31 PCs with a change | 6 with none since Nov 24",
@@ -650,6 +663,7 @@ SAMPLES = (
         "02:40 | SAMPLE-PC-01 | KB5550001 Windows update | + Installed",
     ], "What happened to Sample Mail on SAMPLE-PC-01?", ("16.2.1100", "updated", "16.1.900")),
 )
+SAMPLES = tuple(s for s in SAMPLES if s[0] in TABS)
 SIZES = (4_000, 12_000, 40_000)  # characters of panel lines: a tile, a whole tab, a whole investigation
 LONG_QUESTION = "How many PCs does the line about update KB5559999 give, and what does that line mean?"
 LONG_ANSWER = "1,713"

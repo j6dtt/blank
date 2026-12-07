@@ -305,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
                      help="only SecureView's feed for another platform (GET /api/MSS/secureview/new): asks the "
                           "running app as that platform would, counts what it gives (no device or user names shown)")
     ver.add_argument("--updates", action="store_true",
-                     help="only the UPDATES tab: what Aternity's change log holds (does it carry Windows updates?), "
+                     help="only Updates Tracker: what Aternity's change log holds (does it carry Windows updates?), "
                           "then the running app asked as a script would (GET /api/MSS/updates); counts only, no PC names")
     ver.add_argument("--usage", action="store_true",
                      help="only the PCs in use: per day and per month by kind of PC with their share of Aternity's "

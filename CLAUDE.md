@@ -15,7 +15,7 @@ uxcorrelate -c config.yaml <command>    # -c goes BEFORE the sub-command
 docker compose up -d --build            # web UI on :8080 (needs config.yaml)
 scripts/make-bundle.sh                  # tests, then bundle for the live host
 scripts/snapshot.sh DIR                 # every test investigation's report + page data
-docker compose -f dev/compose.yaml up -d  # dev only: made-up Aternity + NetIM + AD (then restart the app)
+docker compose -f dev/compose.yaml up -d  # dev only: made-up Aternity + NetIM + AD + token gate (then restart the app)
 dev/page_check.sh                       # dev only: a real Chrome counts what each page draws; must end "0 do not"
 ```
 
@@ -754,7 +754,47 @@ demo mode: nothing in `src/` knows about it.
   `<title>` is what Explain reads. Not built: the people line (step
   4; the username is filled on every row on stage), a click that lists
   a day's PCs (no PC name is kept).
-- `updates.py`: the "Updates" tab, seventh (`/api/updates`, `#updates`;
+- "Updates Tracker" (its name since Dec 7 2026; "Updates" before) is
+  EXPERIMENTAL, on a page of its own, and HELD ON PROD (the user, Dec
+  7 2026: "I have not pushed Updates tab into prod and want to hold,
+  only stage", "Let's move Updates tab to its own HTML page", "make
+  note that Updates is still under experimental and continue
+  development. Once completed, it's moved to main", then on the build
+  with a dashed link after the tabs: "No link on main to Updates",
+  "Change Updates to Updates Tracker"). It was the main page's seventh
+  tab from Dec 2 to Dec 7. The rule: it is on a host only when its two
+  own files are, `updates.py` and `static/updates.html` (`web.py`
+  `updates_in`, looked at each time); without them `/updates`,
+  `/api/updates` and `/api/MSS/updates` answer 404 (`updates_on`), the
+  admin page leaves its lines out (the usage reply's `updates_in`,
+  `upIn` in admin.html; an older web.py does not say: shown), and
+  `verify --updates` says "not on this host" and checks nothing. NO
+  LINK ON THE MAIN PAGE, on any host: index.html holds nothing of it
+  (no tab, no link, no `#updates`; do not add one back), it is opened
+  by its address. Every other file is the same on a host with it and
+  one without: never put `updates.py` or `updates.html` on a prod copy
+  list while the hold stands, and no file may load `updates.py` at its
+  start (`explain.py` did: its import is a try, and its "updates"
+  terms, `TABS` entry and two `SAMPLES` are there only with it;
+  `tests/test_updates.py` starts the whole app in a folder without the
+  two files). The name is one constant where the code needs it
+  (`web.UPDATES_NAME`: the page's `<title>`, the Load panel, and the
+  start of its log lines, which the page cuts off the line it shows
+  while reading: a test holds the two together); the addresses, the
+  option `verify --updates`, the file names and the CSV's file name
+  keep "updates". The page (`static/updates.html`, cut from the tab's
+  own code: `UP`, `up*`, `#upBox`, with its own `$ n esc detail
+  readJson jobNow swDialog`, the palettes as index.html's, the look
+  switch under the same key): two rows as the main page's bar, the
+  brand with "← Main page" (`./`) and the look switch, then the tags
+  UPDATES TRACKER and EXPERIMENTAL; a note that it is experimental and
+  moves into the main page when finished; relative addresses
+  (`api/updates`); it posts `api/seen` as tab "updates". Lost while it
+  is a page: the tabs, the lights, Explain, Ask anything (the
+  glossary's "updates" terms and samples are kept for the move back).
+  When it is completed it moves back into the main page as a tab: say
+  so in every note about it.
+- `updates.py`: Updates Tracker (`/updates`, `/api/updates`;
   the user, Dec 2 2026: "How do we find new updates applied to a
   specific targetted PCs?", "This will be all software updates not just
   Windows updates", "Need proposals of software/updates/patches changes
@@ -804,17 +844,20 @@ demo mode: nothing in `src/` knows about it.
   that starts with = + - @ gets a ' (`csv_cell`, `upCell`: keep both).
   Counted on Statistics (`usage.run` "updates" / "updates-call",
   view `updates.page` / `.call`). Page: `up*` functions and `UP` in
-  index.html (`upBox`; `renderUp`, `upChips`, `upDraw`, `upDay`,
+  updates.html (`upBox`; `renderUp`, `upChips`, `upDraw`, `upDay`,
   `upRow`; `UP_DAY_ROWS` 8 rows of a day before "Show the other N";
   the REST dialog is `swDialog`); Explain's meanings and two samples
-  (`explain.GLOSSARY["updates"]`); the page check runs a search of
-  every dev PC and counts every figure, chip, day and CSV line against
-  the rows drawn (`updates_tab`). Its drawing: docs/diagrams/09. Not
+  (`explain.GLOSSARY["updates"]`, only where installed); the page check
+  runs a search of every dev PC on `/updates` and counts every figure,
+  chip, day and CSV line against the rows drawn (`updates_tab`), and
+  that the main page has six tabs and no link to it (`updates_page`). Its drawing: docs/diagrams/09. Not
   built: a list of PCs kept under a name, what a PC without a change
   has now, Ask anything's look-ups, Windows updates from the installed
   list (only if `verify --updates` says the log has none).
-- `verify --updates` (`verify.verify_updates`, only on its own): 1. the
-  change log published with the tab's columns and the kind of software;
+- `verify --updates` (`verify.verify_updates`, only on its own; on a
+  host without Updates Tracker's two files one line says so, Aternity
+  is not asked): 1. the
+  change log published with the page's columns and the kind of software;
   2. the last `UPD_HOURS` whole: rows, PCs, each change word and kind
   of software as sent; 3. rows of kind 'OS Update' in `UPD_WIN_DAYS`:
   yes with counts, or no (then the tab shows programs only); 4. the
@@ -998,6 +1041,35 @@ demo mode: nothing in `src/` knows about it.
   PC's sent as the user), is looked up as what it is, said in a note
   (`_user_or_pc`, the look-ups in `BOTH`; Nemotron sent
   startups(pc=sample02) and found nothing: verify --ai, stage, Nov 13).
+- `ai.py`, the token login (the user, Dec 6-7 2026: "Prod GPT-5.4 LLM
+  (ONLY) has changed auth method, it now requires POST with client id
+  and secret to get access token, it's unclear how long the access
+  token works til expired", "minimal changes"; the format from the
+  service's own example on the user's photo). Only a service with
+  `token_url` (`AiService.token_url`, `token_scope`, `token_id_env`):
+  `key_env`'s line then holds the client secret, the client id is on
+  the line `key_env + "_ID"` (`token_id_env(cfg)`). `AiClient._ask_token`
+  posts a form (`grant_type=client_credentials`, scope, id, secret) to
+  the absolute token address and reads `access_token` (`TOKEN_FIELD`);
+  the token is held per process in `_tokens` under a lock, shared by
+  every `AiClient` (web.py makes one a question), renewed
+  `TOKEN_EARLY_S` (60 s; half its life when shorter) before its end
+  (`_lifetime`: `expires_in`, else the token's own `exp`, else not
+  known = kept until refused), and any 401 / 403 (`TOKEN_REFUSED`) gets
+  a new one and one more try (`_send`; refused twice: the error, no
+  loop). Token, id and secret are never logged or in an error
+  (`_token_error`: the reply's own `error` words or the HTTP status).
+  The settings are read with `getattr`, so a host with the new ai.py
+  and an older config.py still runs. The light (`status.check_ai`)
+  says "the client id and secret" or "its own token" for what failed;
+  `verify --ai` has a "token" line (given in N s, how long it lasts and
+  what says so, or the lines to add to .env). `config._merge_dataclass`
+  refuses a key it does not know: the two config.yaml lines go in only
+  AFTER the new config.py is copied. Dev: `dev/sample_token.py`, the
+  `sample-token` container (a gate that gives tokens for dev's own id
+  and secret and passes calls on to dev's real AI service;
+  `GATE_LIFE_S`, `GATE_SAYS`); `tests/test_ai_token.py`. An automatic
+  switch to another service was turned down (Nov 23): not built.
 - `ai.py`: client for the self-hosted AI services (`ai.services` in
   config.yaml, key from the env var named in `key_env`). OpenAI-style API
   (`verify.verify_ai`, passed on prod for both services: key, reachable,
@@ -1486,8 +1558,8 @@ demo mode: nothing in `src/` knows about it.
   always (20 kept by count dropped running ones).
 - `static/index.html` is the single-page UI. It is dependency-free and draws
   its charts with inline SVG. Tabs, in order: Today, Care list,
-  Investigate, Start-ups, Software, Inventory, Updates (`mode()`; each with a link,
-  `TAB_LINK`). A tab opens where it was left (`scrollOf`), at its top when
+  Investigate, Start-ups, Software, Inventory (`mode()`; each with a link,
+  `TAB_LINK`). Updates Tracker is not among them and has no link here. A tab opens where it was left (`scrollOf`), at its top when
   a result is put in it (`mode(tab, true)`) or it is clicked when open.
   Scrolled down to the tabs, the bar pins as one slim row (`pinBar`,
   `#headWrap` keeps its height: nothing jumps) and "↑ Top" shows (the
@@ -1650,14 +1722,19 @@ demo mode: nothing in `src/` knows about it.
   `<title>`; empty: the brand alone). The top bar (proposal B + folder
   tabs, the user's picks): crest, brand | title, lights at the right;
   then the tabs in capitals, the open one parchment, joined to the page.
-  On a phone the tabs slide sideways (from 1,000 px down: seven tabs
-  need 958 px; six were wider than 830 px and the whole page scrolled
-  sideways, found Nov 22 2026; a new tab moves this point: measure it).
+  On a phone the tabs slide sideways (from 900 px down: six tabs with
+  two counts showing need 805 px in a bar of the page's width less 40,
+  and a longer count adds to it; it was 860; six were wider than 830 px
+  and the whole page scrolled sideways, found Nov 22 2026; a new tab
+  moves this point: measure it).
   In the slim bar of a page scrolled down the tabs are closer together,
   the lights stay on one line and the tabs slide when there is no room
   (with a seventh tab the lights wrapped and the bar was two rows high
   from 1,240 px down, and at 1,280 px with prod's four lights: dev,
-  Dec 2 2026). The lights show `ai.services`'
+  Dec 2 2026; with six tabs and four lights the page prod has, 7cc755f,
+  is two to three rows high from about 861 to 1,239 px: measured Dec 7
+  2026, so the rule stays now that the seventh tab is gone, and the
+  page check holds the bar to one row). The lights show `ai.services`'
   `name` as written; `ai.chat` matches it whatever the capitals.
 - The look, Parchment | Dark (the user, Nov 22 2026: "Add dark and
   current theme switch on page", three dark looks mocked, "Build A and
@@ -1671,9 +1748,11 @@ demo mode: nothing in `src/` knows about it.
   the PC's own setting decides. So the dark colours are written twice
   per page, `@media (prefers-color-scheme: dark)` on
   `:root:not([data-theme="light"])` and `:root[data-theme="dark"]`, and
-  again in `admin.html`, which has the same switch and key (the two
-  pages agree when opened under one address: storage is per address):
-  keep all four in step (`tests/test_inventory.py` compares them).
+  again in `admin.html` and in `updates.html`, which have the same
+  switch and key (the pages agree when opened under one address:
+  storage is per address): keep all six in step
+  (`tests/test_inventory.py` compares them; updates.html must equal
+  index.html colour for colour).
   Colours only by name: `--on` is the text on a filled colour (a
   button, a tag, the assessment's band: white on parchment, near-black
   on dark, where the fills are lighter), a faint tint is a mix of

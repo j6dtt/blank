@@ -22,7 +22,8 @@ pages:
      list, files and search) and with answers the real chat made from a scripted stand-in for the AI, with
      the shapes that matter (what is marked, lines shown from the disk, lines asked about, a code block of
      the AI's own, a look-up with more rows than are drawn);
-  3. the dev app as it is, every tab.
+  3. the dev app as it is, every tab, and Updates Tracker on its own page (/updates, experimental: not a tab
+     and with no link on the main page, since Dec 7 2026).
 
 Modes (page_check.sh runs both):
   data DIR   in the runtime image: writes DIR/software.html and DIR/code.html, the made-up pages
@@ -529,8 +530,9 @@ def code_tab(b: Browser, t: Tally, out: str) -> None:
     b.cmd("Emulation.clearDeviceMetricsOverride")
 
 
-# The UPDATES tab: every PC of the dev app's device list (asked of the Inventory tab's Find, a few names a
-# time) and one made-up name, since 30 days. Then every number on the tab against what is drawn under it.
+# Updates Tracker (/updates; the main page's seventh tab until Dec 7 2026): every PC of the dev app's device
+# list (asked of the Inventory tab's Find, a few names a time) and one made-up name, since 30 days. Then every
+# number on the page against what is drawn under it.
 UP_FIND = ("PC-00", "PC-01", "PC-02", "PC-03", "PC-04", "VD-0", "VD-1")
 JS_UP_NAMES = """(async () => { const out = new Set();
   for (const q of %s) { const j = await (await fetch("api/inventory/find?q=" + q)).json(); j.rows.forEach((r) => out.add(r.name)); }
@@ -631,6 +633,50 @@ def updates_tab(b: Browser, t: Tally, where: str) -> None:
            [200, j["left"], v["csv"]["cols"]])
 
 
+def updates_page(b: Browser, t: Tally) -> None:
+    """Updates Tracker, experimental, on a page of its own (the user, Dec 7 2026: "No link on main to Updates",
+    "Change Updates to Updates Tracker"): the main page has six tabs and nothing that leads to it, and the
+    page's every number is counted as the tab's was."""
+    b.where = "dev app, main page"
+    v = b.ev("""(() => ({ tabs: document.querySelectorAll("nav button").length, links: document.querySelectorAll("nav a").length,
+        to: [...document.querySelectorAll("a[href]")].filter((a) => /\\/updates(?:$|[?#])/.test(a.href)).length,
+        said: /updates tracker/i.test(document.body.innerText),
+        old: ["tabUp", "upBox", "upForm", "upLink"].filter((id) => document.getElementById(id)).length }))()""")
+    t.same(f"{b.where}: six tabs, no link in the tab row, no link to /updates anywhere, nothing of the old tab",
+           [v["tabs"], v["links"], v["to"], v["said"], v["old"]], [6, 0, 0, False, 0])
+    b.where = "dev app, Updates Tracker"
+    b.go(APP + "/updates", 2)
+    if not b.wait("document.getElementById('upSince') && document.getElementById('upSince').value !== ''", 60):
+        t.bad.append(f"{b.where}: the page did not fill in 60 seconds")
+        return
+    v = b.ev("""(() => ({ tags: [...document.querySelectorAll("header .tag")].map((x) => x.innerText.trim().toLowerCase()),
+        note: /still being developed/.test(document.getElementById("upExp").innerText), back: new URL(document.querySelector("a.back").href).pathname,
+        look: document.querySelectorAll("#themeSeg button").length }))()""")
+    t.same(f"{b.where}: it says Updates Tracker and Experimental, with a way back and the look switch", [v["tags"], v["note"], v["back"], v["look"]],
+           [["updates tracker", "experimental"], True, "/", 2])
+    t.same(f"{b.where}: the browser tab's name starts with its name", b.ev("document.title.startsWith('Updates Tracker')"), True)
+    updates_tab(b, t, b.where)
+    for width in (400, 700, 1280):
+        b.cmd("Emulation.setDeviceMetricsOverride", width=width, height=900, deviceScaleFactor=1, mobile=False)
+        b.time.sleep(0.5)
+        t.same(f"{b.where}: the page is no wider than its window ({width} px)", b.ev("document.documentElement.scrollWidth > innerWidth + 1"), False)
+    b.cmd("Emulation.clearDeviceMetricsOverride")
+    # the main page: no sideways scroll at any width, and the slim bar of a page scrolled down is one row
+    b.where = "dev app, main page"
+    b.go(APP + "/", 3)
+    for width in (400, 700, 861, 901, 1000, 1100, 1280):
+        b.cmd("Emulation.setDeviceMetricsOverride", width=width, height=900, deviceScaleFactor=1, mobile=False)
+        b.ev("scrollTo(0, 0)")
+        b.time.sleep(0.5)
+        t.same(f"{b.where}: no wider than its window ({width} px)", b.ev("document.documentElement.scrollWidth > innerWidth + 1"), False)
+        b.ev("scrollTo(0, 700)")
+        b.time.sleep(0.5)
+        t.same(f"{b.where}: scrolled down, the slim bar is one row ({width} px)",
+               b.ev("document.querySelector('header').classList.contains('pinned') && document.querySelector('header').offsetHeight <= 52"), True)
+    b.ev("scrollTo(0, 0)")
+    b.cmd("Emulation.clearDeviceMetricsOverride")
+
+
 def look(out: str) -> int:
     b, t = Browser(), Tally()
     # 1. the made-up Software tab
@@ -683,8 +729,7 @@ def look(out: str) -> int:
             ("Care list", "tabCare", "careBox", "document.querySelectorAll('#cTiles .tile').length > 0"),
             ("Investigate", "tabInv", None, "true"), ("Start-ups", "tabLog", None, "true"),
             ("Software", "tabSoft", "softBox", "typeof softData === 'object' && softData && softData.ready && document.querySelectorAll('#sFlags .flag, #sFlags p').length > 0"),
-            ("Inventory", "tabDv", "dvBox", "document.querySelectorAll('#dvTiles .tile').length > 0"),
-            ("Updates", "tabUp", "upBox", "!document.getElementById('upBox').hidden && document.getElementById('upSince').value !== ''"))
+            ("Inventory", "tabDv", "dvBox", "document.querySelectorAll('#dvTiles .tile').length > 0"))
     for name, tab, box, ready in tabs:
         b.where = f"dev app, {name}"
         b.ev(f"document.getElementById({json.dumps(tab)}).click()")
@@ -700,8 +745,6 @@ def look(out: str) -> int:
                 const calm = (x) => [...x.querySelectorAll(".sev")].some((s) => /^(✓ OK|not found)$/.test(s.innerText.trim()));
                 return { badge: Number(document.getElementById("careCount").textContent || 0), alert: tiles.filter((x) => !calm(x)).length, tiles: tiles.length }; })()""")
             t.same(f"{b.where}: the tab's number and the tiles drawn in alert", c["badge"], c["alert"])
-        if name == "Updates":
-            updates_tab(b, t, b.where)
         if name == "Inventory":
             v = b.ev("""(() => { const tile = [...document.querySelectorAll("#dvTiles .tile")].find((x) => /to look at/.test(x.innerText));
                 const off = [...document.querySelectorAll("#dvLines .dvLine .num")].filter((x) => { const m = /^([\\d,]+) PCs? · (\\S+) of ([\\d,]+)/.exec(x.innerText.replace(/\\s+/g, " "));
@@ -709,6 +752,7 @@ def look(out: str) -> int:
                 return { tile: Number(tile.querySelector(".big").innerText), lines: document.querySelectorAll("#dvLines .dvLine").length, off }; })()""")
             t.same(f"{b.where}: the \"things to look at\" tile and the lines drawn", v["tile"], v["lines"])
             t.none(f"{b.where}: a line whose percentage is not its own count's", v["off"])
+    updates_page(b, t)
     errors = made_up_errors + [e for e in b.errors if "favicon" not in e]
     t.none("Script errors on the pages", errors)
     b.proc.terminate()

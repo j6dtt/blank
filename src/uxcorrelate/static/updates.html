@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Updates Tracker</title>
+<script>(() => { try { const t = localStorage.getItem("uxTheme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* no storage: the PC's own setting decides */ } })();</script>
+<style>
+  /* Updates Tracker, a page of its own at /updates (the user, Dec 7 2026: "Let's move Updates tab to its own HTML
+     page", "Updates is still under experimental and continue development. Once completed, it's moved to main",
+     then "No link on main to Updates" and "Change Updates to Updates Tracker"). It was the main page's seventh
+     tab from Dec 2 to Dec 7; it is on a host only when this file and updates.py are there (web.py, updates_in),
+     so the main page's files are the same on a host with it and one without. The main page has no link to it:
+     it is opened by its address.
+     The main page's look: its colours (both palettes, as index.html), its panels, tiles, chips and dialog. */
+  :root {
+    --bg: #f3eddf; --panel: #fffcf4; --text: #2a261f; --muted: #6b6252; --border: #e2d7c0;
+    --accent: #2f5d46; --bad: #a8382d; --warn: #b26f12; --ok: #3d7a4f;
+    --pc: #7b5ea7; --network: #2f8fa8; --server: #c9822b;
+    --head: #1f3b2e; --head-text: #f4ead2; --head-muted: #c8bb98; --brass: #b08d45;
+    --on: #fff;  /* text on a filled button, tag or band */
+    --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    color-scheme: light;
+  }
+  /* Dark ("Night archive", the user's pick of three mocked, Nov 22 2026): when the switch in the top bar says
+     Dark (data-theme on <html>, kept in this browser), or the PC is set to dark and nobody has picked here. The
+     same values twice: CSS cannot share them between the two rules. Keep both in step with index.html's and admin.html's. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15140f; --panel: #1e1c16; --text: #ece3cf; --muted: #a99f88; --border: #363228;
+      --accent: #63a67f; --bad: #e5746a; --warn: #e3a548; --ok: #7cc492;
+      --pc: #a892d6; --network: #5fb6cf; --server: #e0a25c;
+      --head: #10231a; --head-muted: #b3a682; --brass: #c9a55a; --on: #14110b; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+      --bg: #15140f; --panel: #1e1c16; --text: #ece3cf; --muted: #a99f88; --border: #363228;
+      --accent: #63a67f; --bad: #e5746a; --warn: #e3a548; --ok: #7cc492;
+      --pc: #a892d6; --network: #5fb6cf; --server: #e0a25c;
+      --head: #10231a; --head-muted: #b3a682; --brass: #c9a55a; --on: #14110b; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 12px max(20px, env(safe-area-inset-right, 0px)) 0 max(20px, env(safe-area-inset-left, 0px));
+           border-bottom: 3px solid var(--brass); background: var(--head); color: var(--head-text); }
+  /* two rows, as the main page's bar: the brand with the way back and the look switch, then the page's name */
+  .top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding-bottom: 8px; }
+  .top .right { margin-left: auto; display: flex; gap: 10px; align-items: center; flex: none; }
+  .sub { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding-bottom: 10px; }
+  .brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .brand small { color: var(--head-muted); font: 600 16px/1.1 var(--serif); font-variant: small-caps; letter-spacing: .03em; }
+  .brand i { width: 2px; align-self: stretch; min-height: 24px; background: var(--brass); }
+  .brand h1 { font: 600 22px/1.1 var(--serif); margin: 0; }
+  .crest { flex: none; }
+  header .tag { font: 600 12px/18px var(--serif); letter-spacing: .12em; text-transform: uppercase; color: var(--head); background: var(--brass);
+         border-radius: 4px; padding: 1px 8px; }
+  header .tag.exp { background: none; color: var(--brass); border: 1px dashed var(--brass); padding: 0 8px; }
+  .back { color: var(--head-text); font: 600 12px/18px var(--serif); letter-spacing: .12em; text-transform: uppercase;
+          text-decoration: none; border: 1px solid rgba(176, 141, 69, .5); border-radius: 6px; padding: 4px 10px; white-space: nowrap; }
+  .back:hover, .back:focus-visible { border-color: var(--brass); background: rgba(244, 234, 210, .1); }
+  .themeSeg { display: inline-flex; flex: none; border: 1px solid var(--brass); border-radius: 999px; overflow: hidden; }
+  .themeSeg button { background: none; border: 0; border-radius: 0; padding: 4px 11px; font: 600 12px system-ui, sans-serif; color: var(--head-muted); }
+  .themeSeg button:hover, .themeSeg button:focus-visible { color: var(--head-text); }
+  .themeSeg button.on, .themeSeg button.on:hover { background: var(--brass); color: #1b1a14; }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px));
+         display: grid; gap: 16px; }
+  .expNote { margin: 0; padding: 8px 12px; border: 1px dashed var(--brass); border-radius: 6px; font-size: 13px;
+             background: color-mix(in srgb, var(--brass) 10%, var(--bg)); }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-top: 2px solid var(--brass); border-radius: 4px;
+           padding: 16px; box-shadow: 0 1px 2px rgba(60, 45, 20, .06); }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  input { padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--accent); color: var(--on); font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  h2 { font: 600 17px var(--serif); margin: 0 0 10px; color: var(--accent); }
+  .muted { color: var(--muted); }
+  .warn { color: var(--warn); }
+  .err { color: var(--bad); white-space: pre-wrap; }
+  button.link { background: none; color: var(--accent); padding: 4px 0; font-weight: 600; }
+  .todayHead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .todayHead h2 { margin: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 10px; margin-top: 12px; }
+  .tile { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; display: grid; gap: 4px; align-content: start; }
+  .tile.dvFig { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: color-mix(in srgb, var(--brass) 13%, var(--panel)); }
+  .tile.dvFig b { font: 700 26px/1 var(--serif); } .tile.dvFig div { display: grid; min-width: 0; }
+  .tile.dvFig span { font-weight: 600; font-size: 12.5px; } .tile.dvFig span.u { font-weight: 400; font-size: 11.5px; color: var(--muted); }
+  .notes { margin: 10px 0 0; padding-left: 18px; font-size: 12px; }
+  .dvNote { font-size: 12px; color: var(--muted); margin-top: 6px; max-width: 86ch; }
+  details.more > summary { cursor: pointer; color: var(--accent); font-size: 12px; font-weight: 600; margin-top: 6px; }
+  .chipsRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chipsRow button { background: var(--bg); color: var(--accent); border: 1px solid var(--border); padding: 3px 9px; font-size: 12px; }
+  .dlgWrap[hidden] { display: none; }
+  .dlgWrap { position: fixed; inset: 0; background: rgba(20, 16, 8, .45); display: grid; place-items: center; z-index: 20; padding: 16px; }
+  .dlg { max-width: 640px; width: 100%; max-height: 80vh; overflow: auto; }
+  .dlgBtns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+  /* the search, the figures, then the time line (a block per day, a row per change) */
+  .upForm { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 10px; }
+  .upForm .upNames { flex: 3 1 420px; min-width: 0; }
+  .upForm textarea { width: 100%; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
+                     color: var(--text); font: inherit; resize: vertical; display: block; }
+  .upForm .upSince { flex: 1 1 220px; min-width: 0; display: grid; gap: 6px; }
+  .upForm .upSince input { width: 100%; }
+  .upForm .chipsRow { margin-top: 0; }
+  #upStatus { margin-top: 8px; min-height: 1.45em; }
+  .upApart { display: grid; gap: 4px; margin-top: 10px; font-size: 13px; }
+  .upApart b { color: var(--warn); } .upApart b.bad { color: var(--bad); }
+  .upApart details { display: inline; } .upApart details > summary { display: inline; margin: 0; }
+  .upOut { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+  button.upBtn { background: var(--panel); color: var(--accent); border: 1px solid var(--accent); padding: 6px 12px; font-size: 13px; }
+  button.upBtn:disabled { opacity: .5; cursor: default; }
+  #upChips button.on { background: var(--accent); color: var(--on); border-color: var(--accent); }
+  .upFilter { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: 10px; }
+  .upFilter label { flex: 0 1 220px; min-width: 0; } .upFilter input { width: 100%; }
+  .upJump { flex: 1 1 380px; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; font-size: 12px; }
+  .upJump button { background: var(--bg); color: var(--accent); border: 1px solid var(--border); padding: 3px 8px; font-size: 12px; }
+  .upDay { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-top: 12px; scroll-margin-top: 12px; }
+  .upDayHead { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 7px 12px;
+               background: color-mix(in srgb, var(--brass) 13%, var(--panel)); font-size: 12.5px; }
+  .upDayHead b { font: 700 15px var(--serif); }
+  .upRow { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 7px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+  .upRow .t { flex: 0 0 44px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .upRow .pc { flex: 0 0 190px; min-width: 0; overflow-wrap: anywhere; }
+  .upRow .pc button, .upRow .sw button { padding: 0; text-align: left; }
+  .upRow .pc small { font-size: 11.5px; }
+  .upRow .sw { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+  .upRow .tag { flex: 0 0 auto; min-width: 110px; text-align: right; }
+  button.upSw { background: none; color: var(--text); font-weight: 700; border-radius: 0; }
+  button.upSw:hover, button.upSw:focus-visible { text-decoration: underline; }
+  .upWhy { font-size: 12px; }
+  .upTag { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--text); }
+  .upTag.updated { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
+  .upTag.installed { background: color-mix(in srgb, var(--brass) 30%, var(--panel)); }
+  .upTag.removed { padding: 0 7px; border: 1.5px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+  .upTag.other { border: 1px solid var(--border); color: var(--muted); }
+  .upCode { margin: 4px 0 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
+            font: 12.5px/1.45 Consolas, "Courier New", monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 190px; overflow: auto; }
+  .upApiHead { font-size: 12px; font-weight: 700; }
+  @media (max-width: 640px) {  /* a phone: the brand over the title; a row's PC and program under each other */
+    header { padding-top: 10px; }
+    .brand { flex: 1 1 100%; min-width: 0; gap: 2px; flex-direction: column; align-items: flex-start; }
+    .brand i { display: none; } .brand h1 { font-size: 19px; }
+    .top .right { margin-left: 0; flex: 1 1 100%; justify-content: space-between; }
+    .upRow .tag { min-width: 0; text-align: left; } .upRow .pc { flex: 1 1 0; }
+  }
+</style>
+</head>
+<body>
+<header><div class="top"><svg class="crest" width="30" height="34" viewBox="0 0 30 34" aria-hidden="true">
+    <path d="M15 1 L28 5 V16 C28 25 22 30 15 33 C8 30 2 25 2 16 V5 Z" fill="none" stroke="var(--brass)" stroke-width="2"/>
+    <text x="15" y="21" text-anchor="middle" font-family="Georgia, serif" font-size="11" font-weight="700"
+      fill="var(--brass)" style="fill:var(--brass)">J6</text></svg>
+  <div class="brand"><small>J6 Preservation Society</small><!--title--></div>
+  <span class="right"><a class="back" href="./">← Main page</a>
+  <span class="themeSeg" id="themeSeg" role="group" aria-label="Look of the page"><button type="button" data-theme-pick="light">Parchment</button><button type="button" data-theme-pick="dark">Dark</button></span></span></div>
+  <div class="sub"><span class="tag">Updates Tracker</span><span class="tag exp" title="Still being developed: what it shows and how it looks can change">Experimental</span></div>
+</header>
+<main>
+  <p class="expNote" id="upExp"><b>Experimental.</b> Updates Tracker is still being developed: what it shows and how it looks can change. When it is finished it moves into the main page as a tab.</p>
+  <div id="upBox">
+    <section class="panel">
+      <div class="todayHead"><h2>Software changes on your PCs</h2><span class="muted" id="upWhen"></span></div>
+      <p class="dvNote">Every program installed, updated or removed, and every Windows update, that Aternity logged on the PCs you name since the day you pick. <span id="upLimits"></span> The names are not kept: paste them each time.</p>
+      <form id="upForm" class="upForm noExplain">
+        <label class="upNames">PC names: one per line, or separated by commas
+          <textarea id="upNames" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+        <div class="upSince"><label>Since<input type="date" id="upSince" required></label>
+          <div class="chipsRow" id="upDays"><button type="button" data-days="7">7 days</button><button type="button" data-days="14">14 days</button><button type="button" data-days="30">30 days</button><button type="button" data-days="90">90 days</button></div></div>
+        <button id="upGo">Show changes ▸</button>
+      </form>
+      <div id="upStatus" class="muted" aria-live="polite"></div>
+      <div id="upTop" hidden>
+        <div class="tiles" id="upFigs"></div>
+        <div class="upApart" id="upApart"></div>
+        <ul class="notes muted" id="upNotes"></ul>
+      </div>
+    </section>
+    <section class="panel" id="upLine" hidden style="margin-top:16px">
+      <div class="todayHead"><h2>Time line, the newest day first</h2>
+        <div class="upOut noExplain"><span class="muted" id="upShown" style="font-size:12px"></span><button type="button" class="upBtn" id="upCsv"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px;margin-right:6px"><path d="M7 1.5v8M3.8 6.6 7 9.7l3.2-3.1M1.8 12.4h10.4"/></svg>Export CSV</button><button type="button" class="upBtn" id="upApi">REST API ▸</button></div></div>
+      <div class="chipsRow noExplain" id="upChips"></div>
+      <div class="upFilter noExplain">
+        <label>Only this PC<input type="search" id="upPc" placeholder="any PC" autocomplete="off"></label>
+        <label>Only this program<input type="search" id="upProg" placeholder="any program or update" autocomplete="off"></label>
+        <div class="upJump" id="upJump"></div>
+      </div>
+      <div id="upDaysBox"></div>
+    </section>
+  </div>
+</main>
+<div class="dlgWrap" id="dlg" hidden><div class="dlg panel" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle"></h2><div id="dlgBody"></div>
+  <div class="dlgBtns"><button type="button" id="dlgCopy">Copy</button><button type="button" class="link" id="dlgClose">Close</button></div>
+</div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+// ---- The look: Parchment or Dark, as the main page's and under its key, so the pages agree ----
+const THEME_KEY = "uxTheme", themeDark = matchMedia("(prefers-color-scheme: dark)");
+const themeNow = () => document.documentElement.dataset.theme || (themeDark.matches ? "dark" : "light");
+function drawTheme() {
+  for (const b of $("themeSeg").children) {
+    const on = b.dataset.themePick === themeNow();
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+  }
+}
+$("themeSeg").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-theme-pick]");
+  if (!b) return;
+  document.documentElement.dataset.theme = b.dataset.themePick;
+  try { localStorage.setItem(THEME_KEY, b.dataset.themePick); } catch (e) { /* no storage: kept until the page is closed */ }
+  drawTheme();
+});
+themeDark.addEventListener("change", drawTheme);  // the PC's setting changed: the switch shows what the page follows
+window.addEventListener("storage", (ev) => {  // picked in another window of this browser, or on the admin page
+  if (ev.key !== THEME_KEY || (ev.newValue !== "dark" && ev.newValue !== "light")) return;
+  document.documentElement.dataset.theme = ev.newValue;
+  drawTheme();
+});
+drawTheme();
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const n = (v) => Number(v ?? 0).toLocaleString();
+const detail = (d) => typeof d?.detail === "string" ? d.detail : d?.detail ? JSON.stringify(d.detail) : "No reason was given.";
+// A reply as JSON. One that is not (the proxy's HTML page for a 502 or 504 on Kubernetes, a plain 500)
+// is said in our words: the page showed the parser's ("Unexpected token '<'").
+async function readJson(r) {
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) {
+    if (r.ok) throw new Error("UX Correlator's reply could not be read; try again.");
+    const why = { 502: ": no answer through the proxy, the app may be restarting", 503: ": not available, the app may be restarting",
+      504: ": it took too long through the proxy" }[r.status] || "";
+    return { detail: `UX Correlator answered HTTP ${r.status}${why}.` };
+  }
+}
+// One look at a running job. A dropped connection or the proxy's 502/503/504 is tried again, up to
+// JOB_TRIES a second apart: one blip ended the wait with an error while the job ran on.
+const JOB_TRIES = 5;
+async function jobNow(id) {
+  for (let tries = 1; ; tries++) {
+    let r = null, lost = "";
+    try { r = await fetch(`api/jobs/${id}`, { cache: "no-store" }); } catch (e) { lost = e.message || String(e); }
+    if (r && ![502, 503, 504].includes(r.status)) {
+      const j = await readJson(r);
+      if (!r.ok) throw new Error(detail(j));
+      return j;
+    }
+    if (tries >= JOB_TRIES) throw new Error(r ? detail(await readJson(r)) : `No answer from UX Correlator (${lost}).`);
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+}
+// An in-page dialog with Copy and Close (never the browser's own alert)
+function swDialog(title, html, copy) {
+  $("dlgTitle").textContent = title; $("dlgBody").innerHTML = html;
+  $("dlgCopy").hidden = !copy; $("dlgCopy").dataset.text = copy || ""; $("dlgCopy").textContent = "Copy";
+  $("dlg").hidden = false; $("dlgClose").focus();
+}
+$("dlgClose").addEventListener("click", () => { $("dlg").hidden = true; });
+$("dlg").addEventListener("click", (ev) => { if (ev.target === $("dlg")) $("dlg").hidden = true; });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("dlg").hidden) $("dlg").hidden = true; });
+$("dlgCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("dlgCopy").dataset.text); $("dlgCopy").textContent = "Copied ✓"; }
+  catch (e) {  // no clipboard over plain HTTP: select the text to copy by hand
+    const range = document.createRange(); range.selectNodeContents($("dlgBody").querySelector("#exAnswer, p") || $("dlgBody"));
+    getSelection().removeAllRanges(); getSelection().addRange(range); $("dlgCopy").textContent = "Selected: press Ctrl+C";
+  }
+});
+// ---- The software changes Aternity logged on the PCs named, since a day, as a time line (updates.py; the user's
+// pick of Dec 2 2026). The search is a job (/api/updates); nothing is kept, the names are pasted each time. The
+// chips, the two boxes, Export CSV and the REST dialog all work on the rows of the last read (UP.j). ----
+const UP = { j: null, group: "all", open: new Set(), search: null, limits: null };  // open: the days shown whole
+const UP_DAY_ROWS = 8;  // rows of a day shown before "Show the other N of this day"
+const UP_JUMP = 31;  // days offered under "Jump to" at most
+const UP_APART = 12;  // names in a line of "No change" or "Not found" before "and N more"
+const UP_TAG = { updated: ["↑ Updated", "updated"], installed: ["+ Installed", "installed"], removed: ["− Removed", "removed"] };
+const UP_WORD = { update: ["update", "updates"], windows: ["Windows update", "Windows updates"], install: ["install", "installs"],
+  removal: ["removal", "removals"], other: ["other change", "other changes"] };
+const upIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const upDayText = (iso, long) => new Date(iso + "T12:00:00").toLocaleDateString("en-US",
+  long ? { weekday: "long", month: "short", day: "numeric" } : { month: "short", day: "numeric" });
+const upCount = (k, one, many) => `${n(k)} ${k === 1 ? one : many}`;
+async function openUp() {  // the page opened: a day to start from (a week back, until one is picked), and the limits
+  if (!$("upSince").value) $("upSince").value = upIso(new Date(Date.now() - 7 * 864e5));
+  $("upSince").max = upIso(new Date());
+  if (UP.limits) return;
+  try {
+    const r = await fetch("api/updates"), j = await readJson(r);
+    if (!r.ok) return;
+    UP.limits = j;
+    $("upSince").min = upIso(new Date(Date.now() - j.days * 864e5));
+    $("upLimits").textContent = `At most ${n(j.pcs)} PCs and ${n(j.days)} days back.`;
+  } catch (e) { /* said by the search itself when it matters */ }
+}
+$("upDays").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-days]");
+  if (b) $("upSince").value = upIso(new Date(Date.now() - Number(b.dataset.days) * 864e5));
+});
+$("upForm").addEventListener("submit", (ev) => { ev.preventDefault(); upRun(); });
+async function upRun() {
+  const pcs = $("upNames").value.trim(), since = $("upSince").value;
+  const say = (html) => { $("upStatus").innerHTML = html; };
+  if (!pcs) { say(`<span class="warn">Paste at least one PC name.</span>`); return; }
+  if (!since) { say(`<span class="warn">Pick the day to start from.</span>`); return; }
+  $("upGo").disabled = true;
+  const started = Date.now();
+  say("Reading Aternity's change log…");
+  try {
+    const r = await fetch("api/updates", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pcs, since }) });
+    const first = await readJson(r);
+    if (!r.ok) throw new Error(detail(first));
+    for (;;) {
+      const job = await jobNow(first.id), last = job.lines[job.lines.length - 1];
+      say(esc(`Reading Aternity's change log… ${Math.round((Date.now() - started) / 1000)} s`
+        + (last ? ` — ${last.slice(9).replace(/^Updates Tracker: /, "")}` : "")));
+      if (job.done) {
+        if (job.error) throw new Error(typeof job.error === "string" ? job.error : JSON.stringify(job.error));
+        UP.j = job.result;
+        break;
+      }
+      await new Promise((ok) => setTimeout(ok, 1000));
+    }
+    UP.group = "all"; UP.open = new Set(); UP.search = { pcs, since };
+    $("upPc").value = ""; $("upProg").value = "";
+    say("");
+    renderUp();
+  } catch (e) { say(`<span class="err">Could not read the changes: ${esc(e.message)}</span>`); }
+  $("upGo").disabled = false;
+}
+function upRows() {  // the rows shown: the chip that is on, then the two boxes
+  const j = UP.j, pc = $("upPc").value.trim().toLowerCase(), prog = $("upProg").value.trim().toLowerCase();
+  const from = UP.group === "left" ? j.left_out : UP.group === "all" ? j.changes : j.changes.filter((r) => r.group === UP.group);
+  return from.filter((r) => (!pc || r.pc.toLowerCase().includes(pc)) && (!prog || r.software.toLowerCase().includes(prog)));
+}
+function renderUp() {
+  const j = UP.j, c = j.counts, since = upDayText(j.since);
+  $("upWhen").textContent = `Aternity's change log, ${since} to today (${upDayText(j.until)}). Read ${j.as_of_local} in ${j.took} s.`;
+  const fig = (big, label, sub) => `<div class="tile dvFig"><b>${big}</b><div><span>${esc(label)}</span><span class="u">${esc(sub)}</span></div></div>`;
+  const kinds = Object.keys(j.groups).filter((g) => c[g]).map((g) => upCount(c[g], ...UP_WORD[g]));
+  $("upFigs").innerHTML = fig(n(j.pcs_given), j.pcs_given === 1 ? "name given" : "names given",
+      j.listed ? `${n(j.pcs_found)} found in Aternity · ${n(j.not_found.length)} not found` : `${n(j.pcs_found)} found in Aternity's change log`)
+    + fig(n(c.pcs), c.pcs === 1 ? "PC with a change" : "PCs with a change", `${n(j.no_change.length)} with none since ${since}`)
+    + fig(n(c.changes), c.changes === 1 ? "change logged" : "changes logged", kinds.join(" · ") || `none since ${since}`)
+    + fig(n(c.days), c.days === 1 ? "day with a change" : "days with a change", c.latest_local ? `the latest on ${c.latest_local}` : "none");
+  // what a time line cannot show: the PCs with no change, and the names nothing is known of
+  const listed = (items, say) => items.slice(0, UP_APART).map(say).join(", ")
+    + (items.length > UP_APART ? `, <details class="more"><summary>and ${n(items.length - UP_APART)} more</summary> ${items.slice(UP_APART).map(say).join(", ")}</details>` : "");
+  const quiet = (x) => esc(x.pc) + (x.silent ? ` <span class="muted">(last heard ${esc(x.last_heard_local)})</span>` : "")
+    + (x.left_out ? ` <span class="muted">(${upCount(x.left_out, "row", "rows")} left out)</span>` : "");
+  const line = (cls, head, items, say, tail) => items.length
+    ? `<div data-upline="${cls}"><b${cls === "unread" ? ' class="bad"' : ""}>${esc(head)} (${n(items.length)}):</b> ${listed(items, say)}${tail ? ` <span class="muted">· ${esc(tail)}</span>` : ""}</div>` : "";
+  $("upApart").innerHTML = line("quiet", `No change since ${since}`, j.no_change, quiet, "")
+    + line("missing", "Not found in Aternity", j.not_found, esc, "no PC of this name: check the spelling.")
+    + line("unknown", "No change, or not known to Aternity", j.unknown, esc, "")
+    + line("unread", "Could not be read", j.unread, esc, "not counted as PCs with no change.");
+  $("upNotes").innerHTML = j.notes.map((t) => `<li>${esc(t)}</li>`).join("");
+  $("upTop").hidden = false; $("upLine").hidden = false;
+  upChips(); upDraw();
+}
+function upChips() {
+  const j = UP.j, c = j.counts;
+  const chip = (key, label, count) => `<button type="button" data-upg="${key}" class="${UP.group === key ? "on" : ""}" aria-pressed="${UP.group === key}">${esc(label)} ${n(count)}</button>`;
+  $("upChips").innerHTML = chip("all", "All", c.changes)
+    + Object.entries(j.groups).filter(([g]) => c[g] || g !== "other").map(([g, label]) => chip(g, label, c[g])).join("")
+    + (c.left_out ? chip("left", "Left out", c.left_out) : "");
+}
+function upDraw() {  // the rows shown, a block per day
+  const j = UP.j, rows = upRows(), days = new Map();
+  for (const r of rows) { if (!days.has(r.day)) days.set(r.day, []); days.get(r.day).push(r); }
+  const list = [...days.keys()];
+  $("upShown").textContent = `The ${upCount(rows.length, "row", "rows")} shown`;
+  $("upShown").dataset.n = rows.length;
+  $("upCsv").disabled = !rows.length;
+  $("upJump").innerHTML = list.length > 1 ? `<span class="muted">Jump to</span>`
+    + list.slice(0, UP_JUMP).map((d) => `<button type="button" data-upday="${d}">${esc(upDayText(d))} · ${n(days.get(d).length)}</button>`).join("")
+    + (list.length > UP_JUMP ? `<span class="muted">and ${upCount(list.length - UP_JUMP, "earlier day", "earlier days")}</span>` : "") : "";
+  $("upDaysBox").innerHTML = rows.length ? list.map((d) => upDay(d, days.get(d))).join("")
+    : `<p class="muted" style="margin:12px 0 0">${j.changes.length || j.left_out.length ? "No row matches the chip and the boxes above."
+      : `No change was logged on these PCs since ${esc(upDayText(j.since))}.`}</p>`;
+}
+function upDay(d, rows) {
+  const left = UP.group === "left", pcs = new Map();
+  for (const r of rows) { if (!pcs.has(r.pc)) pcs.set(r.pc, new Set()); pcs.get(r.pc).add(r.time.slice(0, 16)); }
+  const whole = UP.open.has(d) || rows.length <= UP_DAY_ROWS + 1, shown = whole ? rows : rows.slice(0, UP_DAY_ROWS);
+  const image = !left && rows.length > 1 && rows.every((r) => r.kind === "virtual") && [...pcs.values()].every((m) => m.size === 1);
+  return `<div class="upDay" id="upDay-${d}" data-n="${rows.length}"><div class="upDayHead"><b>${esc(upDayText(d, true))}</b><span class="muted">`
+    + `${left ? upCount(rows.length, "row", "rows") : upCount(rows.length, "change", "changes")} · ${upCount(pcs.size, "PC", "PCs")}`
+    + `${image ? " · all on virtual desktops, each in one minute: their image" : ""}</span></div>`
+    + shown.map(upRow).join("")
+    + (whole ? "" : `<div class="upRow"><button type="button" class="link" data-upmore="${d}">Show the other ${n(rows.length - UP_DAY_ROWS)} of this day ▸</button></div>`)
+    + `</div>`;
+}
+function upRow(r) {
+  const tag = UP_TAG[r.change] || [r.change.charAt(0).toUpperCase() + r.change.slice(1), "other"];
+  const version = r.version_before && r.version ? `${r.version_before} → ${r.version}` : r.version || r.version_before || "";
+  const said = r.windows_update ? `Windows update${version ? " " + version : ""}` : version;
+  return `<div class="upRow" data-uprow><span class="t">${esc(r.time_local)}</span>`
+    + `<span class="pc"><button type="button" class="link" data-uppc="${esc(r.pc)}" title="Only this PC">${esc(r.pc)}</button>`
+    + `${r.kind === "virtual" ? ` <small class="muted">virtual desktop</small>` : ""}</span>`
+    + `<span class="sw"><button type="button" class="upSw" data-upsw="${esc(r.software)}" title="Only this program">${esc(r.software)}</button>`
+    + ` <span class="muted">${esc(said)}</span>${r.note ? `<div class="muted upWhy">${esc(r.note)}</div>` : ""}</span>`
+    + `<span class="tag"><span class="upTag ${tag[1]}">${esc(tag[0])}</span></span></div>`;
+}
+$("upLine").addEventListener("click", (ev) => {
+  const at = (key) => ev.target.closest(`[data-${key}]`);
+  const g = at("upg"), pc = at("uppc"), sw = at("upsw"), more = at("upmore"), day = at("upday");
+  if (g) { UP.group = g.dataset.upg; UP.open = new Set(); upChips(); upDraw(); }
+  else if (pc) { $("upPc").value = $("upPc").value === pc.dataset.uppc ? "" : pc.dataset.uppc; upDraw(); }
+  else if (sw) { $("upProg").value = $("upProg").value === sw.dataset.upsw ? "" : sw.dataset.upsw; upDraw(); }
+  else if (more) { UP.open.add(more.dataset.upmore); upDraw(); }
+  else if (day) { const box = document.getElementById(`upDay-${day.dataset.upday}`); if (box) box.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+for (const id of ["upPc", "upProg"]) $(id).addEventListener("input", () => { if (UP.j) upDraw(); });
+// Export CSV: the rows shown (every row of each day), by the columns the server names (updates.CSV_COLUMNS),
+// written as the server's own CSV is: a cell a spreadsheet would run as a formula gets a ' before it
+const upCell = (v) => { let t = String(v ?? ""); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+const upCsvText = (rows) => [UP.j.csv.join(","), ...rows.map((r) => UP.j.csv.map((k) => upCell(r[k])).join(","))].join("\r\n") + "\r\n";
+$("upCsv").addEventListener("click", () => {
+  const rows = UP.j ? upRows() : [];
+  if (!rows.length) return;
+  const url = URL.createObjectURL(new Blob([upCsvText(rows)], { type: "text/csv" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: `updates-since-${UP.j.since}.csv` });
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+// REST API ▸: the call that gives a script what is on screen (GET /api/MSS/updates; a long list goes in a POST's body)
+$("upApi").addEventListener("click", () => {
+  const s = UP.search || { pcs: $("upNames").value.trim(), since: $("upSince").value };
+  const names = s.pcs.split(/[\s,;]+/).filter(Boolean), since = s.since || "YYYY-MM-DD";
+  const base = new URL("api/MSS/updates", document.baseURI).href;
+  const get = `${base}?since=${encodeURIComponent(since)}&pcs=${names.length ? names.map(encodeURIComponent).join(",") : "PC-1,PC-2"}`;
+  const body = JSON.stringify({ since, pcs: names.length ? names : ["PC-1", "PC-2"] });
+  const long = get.length > 1800, post = `POST ${base}\nContent-Type: application/json\n\n${body}`;
+  const keys = ["day", "time_local", "time", "pc", "kind", "software", "change", "version_before", "version", "type", "windows_update", "note"];
+  const one = UP.j && UP.j.changes[0] ? Object.fromEntries(keys.map((k) => [k, UP.j.changes[0][k]]))
+    : { day: "2026-12-02", time_local: "09:40", time: "2026-12-02T14:40:00Z", pc: "PC-1", kind: "physical", software: "A program",
+        change: "updated", version_before: "1.0", version: "1.1", type: "Application", windows_update: false, note: null };
+  const lim = UP.limits ? `At most ${n(UP.limits.pcs)} PCs and ${n(UP.limits.days)} days a call, one call at a time (a second one waits a little, then is told to try again). ` : "";
+  const part = (head, text) => `<div class="upApiHead">${esc(head)}</div><div class="upCode">${esc(text)}</div>`;
+  swDialog("The same data for a script (REST)",
+    `<p class="muted" style="margin-top:0">One call gives what this page shows: the changes Aternity logged on the PCs you name since a day. No key, as this page has none.</p>`
+    + (long ? part("The search on screen (the list is long: it goes in the body)", post) : part("The search on screen", `GET ${get}`))
+    + part("As a CSV file, the same columns as Export CSV", long ? `the same body with "format": "csv"` : `GET ${get}&format=csv`)
+    + (long ? "" : part("A long list of PCs: send it in the body", post))
+    + part("What comes back: one record per change, the newest first",
+      `{ "ready": true, "since": "${since}", "pcs_given": …, "pcs_found": …,\n  "not_found": [ … ], "no_change": [ … ], "unread": [ … ],\n  "changes": [\n    ${JSON.stringify(one, null, 2).replace(/\n/g, "\n    ")},\n    …\n  ],\n  "left_out": [ … ], "partial": false, "note": "…" }`)
+    + `<p class="muted" style="font-size:12px">${esc(lim)}"time" is UTC; "day" and "time_local" are in this page's time zone. "partial" is true when a PC's change log could not be read: those PCs are in "unread". Instead of since, days=7 means the last 7 days.</p>`,
+    long ? body : get);
+});
+// the admin page counts this page's visits as it counted the tab's
+fetch("api/seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tab: "updates" }) }).catch(() => {});
+openUp();
+</script>
+</body>
+</html>

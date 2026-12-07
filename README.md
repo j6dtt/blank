@@ -401,6 +401,35 @@ config.yaml that is not used (a misspelt setting, refresh_minutes out of
 range; `uxcorrelate verify` prints these first, with a time zone this host
 does not know). Changes are written to the log ("Connection to NetIM: down.").
 
+An AI service that wants an access token (a client id and a client
+secret sent to a token address first; Dec 7 2026). How it works: before
+its first call to such a service the app posts the id and secret to the
+token address, keeps the token it gets in memory, and sends it with each
+call; it asks for a new one a minute before the token's end, and at once
+when the service refuses one, then tries that call once more. Nothing
+else changes: the same token serves every chat, Explain, the assessment
+and the light. Set it per service in `config.yaml`, beside its
+`base_url` and `model`:
+
+```yaml
+    token_url: "<the address the token is asked from>"
+    token_scope: "<the scope, when the service wants one>"
+```
+
+and in `.env` the line named by its `key_env` holds the client secret,
+with the client id on a second line of the same name ending in `_ID`
+(for `key_env: "AI_KEY_1"`: `AI_KEY_1=<secret>` and
+`AI_KEY_1_ID=<client id>`); then `docker compose up -d` (a restart does
+not read `.env` again). A service with no `token_url` keeps its fixed
+key. The token is asked with the form a client-credentials login uses
+(`grant_type=client_credentials`); how long it lasts is read from the
+reply (`expires_in`), else from the token itself, and when neither says,
+it is kept until the service refuses it. The token, the id and the
+secret are never logged or shown. `uxcorrelate verify --ai` has a line
+for it ("token": given in how many seconds, how long it lasts and what
+says so, or why it was refused), and the light says "its own token" or
+"the client id and secret" when that is what failed.
+
 Software tab (fifth, `…/#software`): red flags on installed software and
 application versions, as Aternity lists them, read once a day (and at
 start; the first read takes a few minutes). The tab's count is the red
@@ -533,9 +562,27 @@ The limits are constants at the top of `inventory.py`. Step 2 (the
 charts of what the PCs are, with a virtual / physical switch) and Ask
 anything's look-ups are not built yet.
 
-Updates tab (seventh; link `#updates`): the software changes Aternity
-logged on the PCs you name, since a day you pick, as a time line. It
-answers "which updates reached these PCs, and when?". How it works: the
+Updates Tracker (experimental; a page of its own, opened by its
+address: the app's address followed by `/updates`): the software
+changes Aternity logged on the PCs you name, since a day you pick, as a
+time line. It answers "which updates reached these PCs, and when?".
+
+Experimental means it is still being developed and is held back from
+the live host; when it is finished it moves into the main page as a
+tab (it was the seventh tab, "Updates", from Dec 2 to Dec 7 2026). The
+main page has no link to it and nothing in it knows of the page: type
+the address, or keep it as a bookmark. It is on a host only when its
+two own files are there, `src/uxcorrelate/updates.py` and
+`src/uxcorrelate/static/updates.html`: without them `/updates`,
+`/api/updates` and `/api/MSS/updates` answer 404. Every other file is
+the same on a host with it and one without, so taking it to a host, or
+off one, is those two files and a restart. On its own page it has the
+brand bar with **← Main page** and the Parchment | Dark switch, and
+under it the tags UPDATES TRACKER and EXPERIMENTAL; it has no tabs, no
+connection lights, no Explain and no Ask anything (those come back
+when it is a tab again).
+
+How it works: the
 app looks the names up in Aternity's device list (the one the Inventory
 tab holds), reads Aternity's change log for those PCs, 25 PCs a read, and
 turns its rows into changes by the rules an investigation's "What
@@ -597,7 +644,7 @@ not be read) and `note`. One read at a time: a second call waits 20
 seconds, then gets 429 "try again". What is wrong with a search is a
 400 that says it in words. The limits are constants at the top of
 `updates.py`. The reads and the calls are counted on the admin page's
-Statistics ("Updates: software changes on a list of PCs").
+Statistics ("Updates Tracker: software changes on a list of PCs").
 
 Not in it: a list of PCs kept under a name (the names are pasted each
 time), what a PC without a change has now, and Ask anything's look-ups.
@@ -1190,6 +1237,18 @@ looks up. A new AI feature is measured there first
 (`docker compose exec uxcorrelate uxcorrelate verify --ai`), then on
 stage with the live services.
 
+A service that wants an access token is tried on dev with a made-up
+token gate, `dev/sample_token.py` (the `sample-token` container of
+`dev/compose.yaml`; dev only, never bundled): it gives a token for the
+client id and secret of dev's `.env`, lets a call through only with a
+token it gave that has not run out, and passes it on to dev's real AI
+service with that service's own key. Its settings are at the top of
+its block in `dev/compose.yaml`: how long a token lasts (`GATE_LIFE_S`,
+120 seconds, so a renewal is seen within minutes) and whether the reply
+says so (`GATE_SAYS: "no"` tries a token of unknown life: kept until
+refused, then renewed). Dev's `config.yaml` has a second service that
+goes through it.
+
 ## Connect to Riverbed
 
 ### What you need
@@ -1363,12 +1422,13 @@ back to dev.
   in `./src/uxcorrelate/netim.py` to fix. Edit it there and run
   `docker compose restart`; then bring the same fix to dev by hand.
 
-- **The UPDATES tab** (`verify --updates`, only on its own): 1. is
-  Aternity's change log published with the columns the tab reads, and
+- **Updates Tracker** (`verify --updates`, only on its own; on a host
+  without the page it says so and checks nothing): 1. is
+  Aternity's change log published with the columns the page reads, and
   the kind of software; 2. what it held in the last 24 hours (rows, PCs,
   each word for a change and each kind of software as Aternity writes
   them); 3. does it carry Windows updates (rows of kind 'OS Update' in
-  the last 30 days): yes with counts, or no, and then the tab shows
+  the last 30 days): yes with counts, or no, and then the page shows
   programs only; 4. the running app asked from inside its container as a
   script would (`GET /api/MSS/updates`) about the 5 PCs with the most
   rows and one made-up name: changes by kind, rows left out, 5 of 5
@@ -1421,8 +1481,8 @@ and the slow rule), `problems` (one row per object and measurement, with
 `slow_actions` of `of_slow`), `impact` (other users), `timeline` (`actions`
 and `marks`), `endpoints`, `mapped_objects` and `warnings`.
 
-The software changes on a list of PCs since a day (the Updates tab's
-own call, no key):
+The software changes on a list of PCs since a day (Updates Tracker's
+own call, no key; 404 on a host without the page):
 
 ```bash
 curl -s 'localhost:8080/api/MSS/updates?since=2026-11-24&pcs=PC-1,PC-2'
@@ -1460,7 +1520,7 @@ src/uxcorrelate/
   report.py      text report
   cli.py         command line
   inventory.py   the Inventory tab: Aternity's device list, hourly, in memory
-  updates.py     the Updates tab: software changes on the PCs named, since a day
+  updates.py     Updates Tracker (experimental, its own page): software changes on the PCs named, since a day
   usage.py       the admin page's counts and who used the app
   secureview.py  the admin page's SecureView (devices people sit at)
   actions.py     the admin page's Actions (one user's actions today)
